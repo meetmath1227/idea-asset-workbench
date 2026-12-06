@@ -7,6 +7,7 @@
   const main = $('#main');
   const dialog = $('#dialog');
   const imageDialog = $('#image-dialog');
+  const attachmentDialog = $('#attachment-dialog');
 
   const icons = {
     mark: '<path d="M12 20v-8m0 3c-4.8 0-7.5-2.7-7.5-7 4.8 0 7.5 2.7 7.5 7Zm0-3.5c0-4.5 2.7-7 7.5-7 0 4.4-2.7 7-7.5 7Z"/><path d="M8 20h8"/>',
@@ -82,7 +83,7 @@
   const savedProvider = remembered('siyu.provider.1', null);
   const supportsBrowserAI = location.protocol === 'https:';
   const newImageDraft = (items = []) => ({ items: [...items], original: items, files: new Map(), reading: false, error: '' });
-  const attachmentOrder = items => (items || []).map(image => image.id).join(',');
+  const attachmentOrder = items => JSON.stringify((items || []).map(item => [item.id, item.path || item.name]));
   const editorImages = new WeakMap();
   const editFiles = new WeakMap();
   const captureState = () => ({ text: '', sourceIds: [], auto: true, origin: null, folderId: '', attachments: newImageDraft(), documents: newImageDraft() });
@@ -176,7 +177,7 @@
     return (images || []).map((image, index) => `<div class="image-attachment">
       <button type="button" class="image-thumbnail" data-action="preview-image" data-id="${esc(image.id)}" data-name="${esc(image.name)}"
         aria-label="查看图片 ${index + 1}：${esc(image.name)}" title="${esc(image.name)}">${imagePreview(image)}</button>
-      ${editable ? `<button type="button" class="image-remove" data-action="remove-image" data-id="${esc(image.id)}" aria-label="移除图片 ${index + 1}：${esc(image.name)}">${icon('x', 14)}</button>` : ''}
+      ${editable ? `<span class="image-name" title="${esc(image.name)}">${esc(image.name)}</span>${attachmentRowActions('image', image.id, image.name)}` : ''}
     </div>`).join('');
   }
 
@@ -190,17 +191,35 @@
     return (files || []).map(file => `<div class="file-row">
       <button type="button" class="file-entry" data-action="preview-file" data-id="${esc(file.id)}" data-path="${esc(file.path)}" data-size="${file.size}">
         ${icon('file', 16)}<span><strong>${esc(AssetFiles.fileName(file.path))}</strong>${file.path.includes('/') ? `<small>${esc(file.path)}</small>` : ''}</span><small>${AssetFiles.sizeLabel(file.size)}</small>
-      </button>${editable ? `<button type="button" class="icon-btn" data-action="remove-file" data-id="${esc(file.id)}" aria-label="移除${esc(AssetFiles.fileName(file.path))}">${icon('x', 16)}</button>` : ''}</div>`).join('');
+      </button>${editable ? attachmentRowActions('file', file.id, AssetFiles.fileName(file.path)) : ''}</div>`).join('');
   }
 
-  function fileEditor(items = [], compact = false) {
+  function attachmentRowActions(kind, key, name) {
+    const attrs = `data-kind="${kind}" data-id="${esc(key)}"`;
+    return `<span class="attachment-row-actions">${button('edit-attachment', '编辑', null, 'subtle compact', `${attrs} aria-label="编辑 ${esc(name)}"`)}${button('remove-attachment', '移除', null, 'subtle danger compact', `${attrs} aria-label="移除 ${esc(name)}"`)}</span>`;
+  }
+
+  const attachmentCount = entry => (entry.files?.length || 0) + (entry.images?.length || 0);
+
+  function fileEditor(items = [], photos = null, draft = null) {
+    const count = items.length + (photos?.items.length || 0);
     return `<div class="file-editor" data-file-editor data-original-files="${esc(JSON.stringify(items))}">
-      ${compact ? '' : `<div class="image-toolbar"><h3>原件</h3><div class="panel-actions">${button('pick-files', '添加文件', 'plus', 'secondary compact')}${button('pick-directory', '选择文件夹', 'folder', 'secondary compact')}</div></div>`}
+      <div class="attachment-heading"><h3>附件</h3><span class="total-label" data-attachment-count>${count ? `${count} 个附件` : '暂无附件'}</span></div>
+      <div class="attachment-toolbar">${photos ? button('pick-images', '添加图片', 'image', 'secondary compact', photos.reading ? 'disabled' : '') : ''}
+        ${button('pick-files', '添加文件', 'file', 'secondary compact')}${button('pick-directory', '选择文件夹', 'folder', 'secondary compact')}
+        ${button('clear-attachments', '清空附件', 'trash', 'secondary danger compact', count && !photos?.reading ? '' : 'disabled')}</div>
       <input type="file" data-document-input multiple hidden>
       <input type="file" data-directory-input webkitdirectory multiple hidden>
+      ${photos ? imageEditor(photos) : ''}
       <div class="file-list" data-file-list ${items.length ? '' : 'hidden'}>${fileRows(items, true)}</div>
-      <p class="file-status" data-file-status role="status" hidden></p>
+      <p class="file-status" data-file-status role="status" ${draft?.error ? '' : 'hidden'}>${esc(draft?.error)}</p>
+      <div class="attachment-feedback" data-attachment-feedback ${draft?.undo ? '' : 'hidden'}><span data-attachment-notice role="status">${esc(draft?.notice)}</span>${button('undo-attachments', '撤销', null, 'secondary compact', 'aria-label="撤销附件操作"')}</div>
     </div>`;
+  }
+
+  function attachmentEntryActions(type, key, entry) {
+    const attr = `data-type="${type}" data-id="${esc(key)}"${type === 'products' ? ` data-version="${esc(entry.id)}"` : ''}`;
+    return `<div class="attachment-entry-actions">${button('manage-attachments', '管理附件', 'file', 'secondary compact', attr)}${button('manage-attachments', '清空附件', 'trash', 'secondary danger compact', `${attr} data-clear${attachmentCount(entry) ? '' : ' disabled'}`)}</div>`;
   }
 
   function folderOptions(value, exclude) {
@@ -227,14 +246,14 @@
     const sourceCount = idea.sourceIds.filter(key => byId('sources', key)).length;
     const images = idea.images || [];
     const note = ideaText(idea) || filesFields(idea).join('、');
-    return `<a class="asset-card idea-card" href="#ideas/${esc(idea.id)}">
+    return `<article class="asset-card asset-card-managed"><a class="asset-card-primary idea-card" href="#ideas/${esc(idea.id)}">
       <div class="asset-card-top"><span class="icon-tile ${color}">${icon(ideaIcon[idea.kind] || 'bulb', 18)}</span>${pill(idea.kind, color)}</div>
       <h3>${esc(idea.title)}</h3>${note || !images.length ? `<p class="card-excerpt">${esc(note)}</p>` : ''}
       ${images.length ? `<div class="card-image">${imagePreview(images[0])}<span>${icon('image', 13)}${images.length} 张图片</span></div>` : ''}
       <div class="tag-list">${idea.tags.slice(0, 4).map(tag => pill(tag)).join('')}</div>
       <div class="asset-meta"><span>${icon('clock', 14)}${shortDate(idea.createdAt)}</span>
       <span>${idea.files?.length ? `${icon('file', 14)}${idea.files.length} 个文件 · ` : ''}${icon('link', 14)}${sourceCount} 份资料</span></div>
-    </a>`;
+    </a>${attachmentEntryActions('ideas', idea.id, idea)}</article>`;
   }
 
   function stat(route, value, label, symbol, color) {
@@ -259,9 +278,9 @@
     return `<form class="capture-form image-form" data-form="${scope}" data-attachments>
       <label class="sr-only" for="${scope}-text">想法原文</label>
       <div class="capture-input"><textarea id="${scope}-text" data-capture="${scope}" name="text" rows="3" maxlength="12000" placeholder="写下想法，或直接粘贴截图……">${textareaValue(model.text)}</textarea><span class="character-count" data-count="${scope}">${model.text.length} / 12000</span></div>
-      ${imageEditor(model.attachments)}${fileEditor(model.documents.items, true)}
+      ${fileEditor(model.documents.items, model.attachments, model.documents)}
       ${scope === 'capture' && Catalog.folders(state.data).length ? folderField(model.folderId) : ''}
-      <div class="capture-footer"><div class="capture-tools">${button('pick-images', '添加图片', 'image', 'secondary compact', 'title="可以粘贴或拖入截图"')}${button('pick-files', '添加文件', 'file', 'secondary compact')}${sourcePicker(model.sourceIds, `${scope}-source`)}</div><div class="capture-submit"><span class="key-help">Ctrl + Enter</span><button class="button primary" type="submit" ${model.attachments.reading ? 'disabled' : ''}>${icon('plus', 17)}<span>保存想法</span></button></div></div>
+      <div class="capture-footer">${sourcePicker(model.sourceIds, `${scope}-source`)}<div class="capture-submit"><span class="key-help">Ctrl + Enter</span><button class="button primary" type="submit" ${model.attachments.reading ? 'disabled' : ''}>${icon('plus', 17)}<span>保存想法</span></button></div></div>
     </form>`;
   }
 
@@ -363,14 +382,12 @@
         <section class="panel form-panel image-form"><div class="panel-head"><h2>想法原文</h2>${button('organize-idea', state.connected ? 'AI 整理' : '自动整理', 'sparkle', 'secondary compact')}</div>
           <label class="field"><span>标题</span><input name="title" required maxlength="100" value="${esc(idea.title)}"></label>
           <label class="field"><span>文字笔记</span><textarea name="text" maxlength="12000" rows="${images.length ? 4 : 7}" placeholder="补充这条想法，或直接粘贴截图">${textareaValue(idea.text)}</textarea></label>
-          <div class="image-toolbar"><h3>图片</h3>${button('pick-images', '添加图片', 'image', 'secondary compact')}</div>
-          ${imageEditor(newImageDraft(images))}
+          ${fileEditor(idea.files || [], newImageDraft(images))}
           <div class="image-transcript" data-image-transcript ${images.length || idea.imageText ? '' : 'hidden'}>
             <div class="image-toolbar"><label for="idea-image-text">图片文字</label>${state.connected ? button('transcribe-images', 'AI 提取文字', 'sparkle', 'secondary compact', images.length ? '' : 'disabled') : ''}</div>
             <div class="field"><textarea id="idea-image-text" name="imageText" rows="3" maxlength="20000" placeholder="在这里补充或修改截图里的文字，就能搜索和重组。">${textareaValue(idea.imageText)}</textarea></div>
             ${state.connected ? '<p class="field-note">提取时会把所附图片发送给当前连接的模型。请使用支持图片输入的模型。</p>' : ''}
           </div>
-          ${fileEditor(idea.files || [])}
           <div class="form-actions">${button('delete-idea', '删除想法', 'trash', 'subtle danger', `data-id="${esc(idea.id)}"`)}<button class="button primary" type="submit">${icon('check', 17)}保存更改</button></div>
         </section>
         <aside class="product-aside"><section class="panel form-panel"><div class="panel-head"><h2>资产信息</h2></div>
@@ -395,6 +412,7 @@
         <h3><button data-action="edit-source" data-id="${esc(source.id)}" type="button" class="inline-button">${esc(source.title)}</button></h3>
         <p class="card-excerpt">${esc(source.notes || filesFields(source).join('、')) || '尚未添加摘要或摘录。'}</p>
         <div class="asset-meta"><span>${icon('link', 14)}${linked} 条想法</span><div class="source-card-actions">${address ? `<a href="${esc(address)}" target="_blank" rel="noopener noreferrer" aria-label="打开资料链接" title="打开资料链接">${icon('upRight', 17)}</a>` : ''}<button type="button" data-action="edit-source" data-id="${esc(source.id)}" aria-label="编辑资料" title="编辑资料">${icon('pen', 16)}</button></div></div>
+        ${attachmentEntryActions('sources', source.id, source)}
       </article>`;
     }).join('');
   }
@@ -432,6 +450,7 @@
             : `<a class="folder-entry" href="#${type === 'ideas' ? 'ideas' : 'archive'}/${esc(item.id)}">`;
           const count = (entry.files?.length || 0) + (entry.images?.length || 0);
           return `<div class="stored-asset">${open}<span class="icon-tile ${type === 'sources' ? 'blue' : type === 'products' ? 'purple' : 'green'} small">${icon(type === 'sources' ? 'book' : type === 'products' ? 'layers' : 'bulb', 17)}</span><span><strong>${esc(entry.title)}</strong><small>${Catalog.labels[type]}${count ? ` · ${count} 个附件` : ''}${type === 'products' ? ` · ${item.versions.length} 个版本` : ''}</small></span>${type === 'sources' ? '</button>' : '</a>'}
+            ${attachmentEntryActions(type, item.id, entry)}
             <button type="button" class="icon-btn" data-action="move-asset" data-type="${type}" data-id="${esc(item.id)}" aria-label="移动${esc(entry.title)}" title="移动到文件夹">${icon('folder', 16)}</button></div>`;
         }).join('')}</div>` : `<p class="picker-empty">${folder ? '此文件夹还没有资产。' : '资产已经归入文件夹。'}</p>`}
       </section>`;
@@ -440,9 +459,10 @@
   function ideaChoices(picked, filter = '', exclude = [], name = 'lab-idea') {
     const ideas = updated(state.data.ideas).filter(idea => !exclude.includes(idea.id) && ideaMatches(filter, idea));
     if (!ideas.length) return '<p class="picker-empty">没有可选的想法。</p>';
-    return ideas.map(idea => `<label class="lab-choice${picked.includes(idea.id) ? ' is-picked' : ''}">
+    return ideas.map(idea => `<div class="lab-asset"><label class="lab-choice${picked.includes(idea.id) ? ' is-picked' : ''}">
       <input type="checkbox" name="${name}" value="${esc(idea.id)}"${picked.includes(idea.id) ? ' checked' : ''}>
-      <span class="lab-choice-copy"><strong>${esc(idea.title)}</strong><small>${esc(truncate(ideaText(idea), 120) || (idea.images?.length ? `${idea.images.length} 张图片` : ''))}</small></span>${pill(idea.kind, ideaColor[idea.kind])}</label>`).join('');
+      <span class="lab-choice-copy"><strong>${esc(idea.title)}</strong><small>${esc(truncate(ideaText(idea), 120) || (attachmentCount(idea) ? `${attachmentCount(idea)} 个附件` : ''))}</small></span>${pill(idea.kind, ideaColor[idea.kind])}</label>
+      ${name === 'lab-idea' ? attachmentEntryActions('ideas', idea.id, idea) : ''}</div>`).join('');
   }
 
   function labSelections() {
@@ -488,12 +508,12 @@
     return products.map(product => {
       const version = latest(product);
       const score = average(version.review);
-      return `<a class="asset-card product-card" href="#archive/${esc(product.id)}">
+      return `<article class="asset-card asset-card-managed"><a class="asset-card-primary product-card" href="#archive/${esc(product.id)}">
         <div class="asset-card-top"><span class="icon-tile purple">${icon('layers', 19)}</span><span class="pill neutral">v${version.number}</span></div>
         <h3>${esc(version.title)}</h3><p class="card-excerpt">${esc(version.summary || filesFields(version).join('、'))}</p>
         <div class="tag-list">${pill(product.kind, 'purple')}${score === null ? pill('待评分') : `<span class="rating-chip">${icon('star', 14)}${score.toFixed(1)}</span>`}</div>
         <div class="asset-meta"><span>${icon('clock', 14)}${shortDate(version.date)}</span><span>${icon('layers', 14)}${product.versions.length} 个版本</span></div>
-      </a>`;
+      </a>${attachmentEntryActions('products', product.id, version)}</article>`;
     }).join('');
   }
 
@@ -548,7 +568,7 @@
         <article class="panel manuscript"><div class="panel-head"><h2>产物正文</h2><div class="panel-actions">${button('reseed', '沉淀为想法', 'bulb', 'secondary compact', versionAttr)}${button('download-version', '导出文档', 'download', 'secondary compact', versionAttr)}${button('asset-zip', '打包 ZIP', 'layers', 'secondary compact', `data-type="products" data-id="${esc(product.id)}" ${versionAttr}`)}</div></div>
           ${version.summary ? `<p class="manuscript-summary">${esc(version.summary)}</p>` : ''}
           ${version.sections.map(section => `<section><h3>${esc(section.title)}</h3><p>${esc(section.text)}</p></section>`).join('')}
-          ${version.files?.length ? `<section class="version-files"><h3>原件</h3><div class="file-list">${fileRows(version.files)}</div></section>` : ''}
+          <section class="version-files"><div class="panel-head"><h3>附件</h3>${attachmentEntryActions('products', product.id, version)}</div>${version.files?.length ? `<div class="file-list">${fileRows(version.files)}</div>` : '<p class="field-note">暂无附件</p>'}</section>
         </article>${renderTrace(version)}
       </div><aside class="product-aside">${renderRating(version)}
         <section class="panel form-panel version-panel"><div class="panel-head"><div class="panel-title"><span class="icon-tile green small">${icon('history', 18)}</span><h2>版本历史</h2></div></div>
@@ -723,7 +743,7 @@
 
   function imageDraftFor(form) {
     if (!form?.hasAttribute('data-attachments')) return null;
-    if (form.dataset.form !== 'edit-idea') return state[form.dataset.form].attachments;
+    if (form.dataset.form === 'quick' || form.dataset.form === 'capture') return state[form.dataset.form].attachments;
     return editorImages.get(form);
   }
 
@@ -788,6 +808,7 @@
       const assist = $('[data-action="transcribe-images"]', form);
       if (assist && !assist.dataset.busy) assist.disabled = !draft.items.length || draft.reading;
     }
+    updateAttachmentToolbar(form);
     watchImagePreviews(form);
   }
 
@@ -800,6 +821,66 @@
     return editFiles.get(form);
   }
 
+  function updateAttachmentToolbar(form) {
+    const docs = documentDraft(form);
+    const images = imageDraftFor(form);
+    const count = docs.items.length + (images?.items.length || 0);
+    $('[data-attachment-count]', form).textContent = count ? `${count} 个附件` : '暂无附件';
+    const reading = Boolean(images?.reading);
+    $('[data-action="clear-attachments"]', form).disabled = !count || reading;
+    for (const control of all('[data-action="pick-files"], [data-action="pick-directory"], [data-action="edit-attachment"], [data-action="remove-attachment"], [data-action="undo-attachments"]', form)) {
+      if (!control.dataset.busy) control.disabled = reading;
+    }
+    $('[data-attachment-feedback]', form).hidden = !docs.undo;
+    $('[data-attachment-notice]', form).textContent = docs.notice || '';
+  }
+
+  function attachmentSnapshot(form) {
+    const snapshot = draft => draft && { items: [...draft.items], files: new Map(draft.files) };
+    return { images: snapshot(imageDraftFor(form)), documents: snapshot(documentDraft(form)) };
+  }
+
+  function markAttachmentChange(form, before, notice) {
+    const draft = documentDraft(form);
+    draft.undo = before;
+    draft.notice = notice;
+    form.dataset.dirty = 'true';
+    updateAttachmentToolbar(form);
+  }
+
+  function canChangeAttachments(form) {
+    return form?.isConnected && !imageDraftFor(form)?.reading && !$('button[type="submit"]', form)?.dataset.busy;
+  }
+
+  function redrawAttachments(form) {
+    const images = imageDraftFor(form);
+    if (images) updateImageEditor(form, images);
+    updateDocuments(form, documentDraft(form));
+  }
+
+  function clearAttachments(form) {
+    if (!canChangeAttachments(form)) return;
+    const before = attachmentSnapshot(form);
+    const images = imageDraftFor(form);
+    const docs = documentDraft(form);
+    if (!docs.items.length && !images?.items.length) return;
+    for (const draft of [images, docs].filter(Boolean)) Object.assign(draft, { items: [], files: new Map(), error: '' });
+    markAttachmentChange(form, before, '已清空附件，保存后生效。');
+    redrawAttachments(form);
+    $('[data-action="undo-attachments"]', form).focus();
+  }
+
+  function undoAttachments(form) {
+    if (!canChangeAttachments(form)) return;
+    const draft = documentDraft(form);
+    if (!draft.undo) return;
+    const { images, documents } = draft.undo;
+    if (images) Object.assign(imageDraftFor(form), images, { error: '' });
+    Object.assign(draft, documents, { undo: null, notice: '', error: '' });
+    redrawAttachments(form);
+    $('[data-action="pick-files"]', form).focus();
+  }
+
   function updateDocuments(form, draft) {
     const list = $('[data-file-list]', form);
     list.innerHTML = fileRows(draft.items, true);
@@ -807,12 +888,13 @@
     const status = $('[data-file-status]', form);
     status.textContent = draft.error;
     status.hidden = !draft.error;
-    form.dataset.dirty = 'true';
+    updateAttachmentToolbar(form);
   }
 
   function addDocuments(form, blobs) {
     const draft = documentDraft(form);
-    if (!draft || !blobs.length || $('button[type="submit"]', form)?.dataset.busy) return;
+    if (!draft || !blobs.length || !canChangeAttachments(form)) return;
+    const before = attachmentSnapshot(form);
     let total = draft.items.reduce((sum, file) => sum + file.size, 0);
     const errors = new Set();
     for (const blob of blobs) {
@@ -828,6 +910,7 @@
       } catch (error) { errors.add(error.message); }
     }
     draft.error = [...errors].join(' ');
+    if (draft.items.length > before.documents.items.length) markAttachmentChange(form, before, '已添加文件，保存后生效。');
     if (draft.items.length && form.elements.title && !form.elements.title.value) {
       const path = draft.items[0].path;
       form.elements.title.value = clean(path.includes('/') ? path.split('/')[0] : path.replace(/\.[^.]+$/, ''), 100);
@@ -835,20 +918,23 @@
     updateDocuments(form, draft);
   }
 
-  function filesForEdit(entry, draft) {
+  function attachmentsForEdit(entry, field, draft) {
+    const current = entry[field] || [];
+    if (!draft) return current;
     const original = attachmentOrder(draft.original);
-    if (original === attachmentOrder(draft.items)) return entry.files || [];
-    if (original !== attachmentOrder(entry.files)) throw new Error('原件已在另一页面修改，请刷新后再试。');
+    if (original === attachmentOrder(draft.items)) return current;
+    if (original !== attachmentOrder(current)) throw new Error('附件已在另一页面修改，请刷新后再试。');
     return draft.items;
   }
 
   function attachmentWrites(images, documents) {
-    return new Map([...Array.from(images.files, ([key, blob]) => [`image:${key}`, blob]), ...documents.files]);
+    return new Map([...Array.from(images?.files || [], ([key, blob]) => [`image:${key}`, blob]), ...documents.files]);
   }
 
   async function addImages(form, files, pasted = false) {
     const draft = imageDraftFor(form);
-    if (!files.length || draft.reading || $('button[type="submit"]', form).dataset.busy) return;
+    if (!draft || !files.length || !canChangeAttachments(form)) return;
+    const before = attachmentSnapshot(form);
     const space = Research.imageLimit - draft.items.length;
     const errors = files.length > space ? new Set([`每条想法最多添加 ${Research.imageLimit} 张图片。`]) : new Set();
     const selected = files.slice(0, space);
@@ -867,19 +953,24 @@
     }
     draft.reading = false;
     draft.error = [...errors].join(' ');
+    if ((form.isConnected || state[form.dataset.form]?.attachments === draft) && draft.items.length > before.images.items.length) {
+      markAttachmentChange(form, before, '已添加图片，保存后生效。');
+    }
     updateImageEditor(form, draft);
   }
 
-  function removeImage(control) {
-    const form = control.closest(imageForm);
-    const draft = imageDraftFor(form);
-    if (draft.reading || $('button[type="submit"]', form).dataset.busy) return;
-    draft.items = draft.items.filter(image => image.id !== control.dataset.id);
-    draft.files.delete(control.dataset.id);
+  function removeAttachment(control) {
+    const form = control.closest('form');
+    if (!canChangeAttachments(form)) return;
+    const before = attachmentSnapshot(form);
+    const { kind, id: key } = control.dataset;
+    const draft = kind === 'image' ? imageDraftFor(form) : documentDraft(form);
+    draft.items = draft.items.filter(item => item.id !== key);
+    draft.files.delete(kind === 'image' ? key : `file:${key}`);
     draft.error = '';
-    form.dataset.dirty = 'true';
-    updateImageEditor(form, draft);
-    $('[data-action="pick-images"]', form).focus();
+    markAttachmentChange(form, before, '已移除附件，保存后生效。');
+    redrawAttachments(form);
+    $('[data-action="undo-attachments"]', form).focus();
   }
 
   async function attachmentFiles(images, draft) {
@@ -952,6 +1043,68 @@
     if (!imageDialog.open) imageDialog.showModal();
   }
 
+  let attachmentEdit;
+  async function showAttachmentEdit(control) {
+    const owner = control.closest('form');
+    if (!canChangeAttachments(owner) || attachmentDialog.open) return;
+    const isImage = control.dataset.kind === 'image';
+    const draft = isImage ? imageDraftFor(owner) : documentDraft(owner);
+    const item = draft.items.find(entry => entry.id === control.dataset.id);
+    if (!item) return;
+    const position = draft.items.indexOf(item);
+    const key = `${isImage ? 'image' : 'file'}:${item.id}`;
+    const blob = draft.files.get(isImage ? item.id : key) || (await WorkspaceStore.readAttachments([key])).files.get(key);
+    if (!blob) throw new Error('找不到原件，请重新打开记录后重试。');
+    const text = isImage ? null : await AssetFiles.editableText(item.path, blob);
+    if (!control.isConnected || attachmentDialog.open) return;
+    attachmentDialog.innerHTML = `<header class="dialog-head"><h2 id="attachment-title">编辑附件</h2><button type="button" class="icon-btn" data-action="close-attachment-edit" aria-label="关闭附件编辑">${icon('x', 21)}</button></header>
+      <div class="dialog-body"><form data-form="edit-attachment">
+        <label class="field"><span>${isImage ? '图片名称' : '文件名或相对路径'}</span><input name="path" required maxlength="${isImage ? 120 : 650}" value="${esc(isImage ? item.name : item.path)}"></label>
+        ${draft.items.length > 1 ? `<label class="field"><span>显示顺序</span><select name="position">${draft.items.map((entry, index) => `<option value="${index}"${index === position ? ' selected' : ''}>第 ${index + 1} 位</option>`).join('')}</select></label>` : ''}
+        <label class="field"><span>替换文件 <small>选填</small></span><input type="file" name="replacement" ${isImage ? `accept="${ImageNotes.accept}"` : ''}></label>
+        ${text === null ? '' : `<label class="field"><span>文件内容</span><textarea name="contents" rows="10" maxlength="180000" spellcheck="false">${textareaValue(text)}</textarea></label>`}
+        <div class="form-actions">${button('close-attachment-edit', '取消', null)}<button type="submit" class="button primary">${icon('check', 17)}应用更改</button></div>
+      </form></div>`;
+    attachmentEdit = { owner, item, isImage, blob, draft, text: $('textarea', attachmentDialog)?.value };
+    attachmentDialog.showModal();
+    $('input[name="path"]', attachmentDialog).focus();
+  }
+
+  async function submitAttachmentEdit(form) {
+    const { owner, item, isImage, blob, draft, text } = attachmentEdit;
+    if (!canChangeAttachments(owner) || !draft.items.includes(item)) throw new Error('附件已更改，请重新打开后再试。');
+    const values = new FormData(form);
+    const name = String(values.get('path') || '').trim();
+    if (!name) throw new Error('请输入文件名称。');
+    const replacement = form.elements.replacement.files[0];
+    const editedText = typeof text === 'string' && !replacement && text !== values.get('contents');
+    const updatedBlob = replacement ? (isImage ? await ImageNotes.openFile(replacement) : replacement)
+      : editedText ? new Blob([values.get('contents')], { type: item.type }) : blob;
+    if (!attachmentDialog.open || !form.isConnected) return;
+    const nextId = updatedBlob === blob ? item.id : id();
+    const nextItem = isImage ? { id: nextId, name: clean(AssetFiles.segment(name), 120) }
+      : AssetFiles.metadata({ name, size: updatedBlob.size, type: editedText || replacement ? updatedBlob.type : item.type }, nextId);
+    const index = draft.items.indexOf(item);
+    const position = Number(values.get('position') ?? index);
+    if (!Number.isInteger(position) || position < 0 || position >= draft.items.length) throw new Error('请选择有效的顺序。');
+    if (!isImage && draft.items.reduce((sum, entry) => sum + (entry === item ? nextItem.size : entry.size), 0) > AssetFiles.maxTotal) {
+      throw new Error('每条记录的文件合计最多 250 MB。');
+    }
+    if (index !== position || attachmentOrder([item]) !== attachmentOrder([nextItem])) {
+      const before = attachmentSnapshot(owner);
+      draft.items.splice(index, 1);
+      draft.items.splice(position, 0, nextItem);
+      if (updatedBlob !== blob) {
+        draft.files.delete(isImage ? item.id : `file:${item.id}`);
+        draft.files.set(isImage ? nextId : `file:${nextId}`, updatedBlob);
+      }
+      markAttachmentChange(owner, before, '已调整附件，保存后生效。');
+      redrawAttachments(owner);
+    }
+    attachmentDialog.close();
+    $(`[data-action="edit-attachment"][data-id="${nextId}"]`, owner)?.focus();
+  }
+
   function toast(message, type = 'success', link = null) {
     const element = document.createElement('div');
     element.className = `toast ${type}`;
@@ -981,6 +1134,20 @@
 
   function confirm(title, message, action, label = '确认', style = 'primary') {
     showDialog('confirm', title, `<p class="confirm-copy">${message}</p><form data-form="confirm" class="form-actions"><button type="button" class="button secondary" data-action="close-dialog">取消</button><button class="button ${style}" type="submit">${label}</button></form>`, { data: { action }, style: 'dialog-small' });
+  }
+
+  function showAssetAttachments({ type, id: key, version, clear }) {
+    const asset = byId(type, key);
+    if (!asset) throw new Error('找不到这条记录。');
+    const entry = type === 'products' ? asset.versions.find(item => item.id === version) || latest(asset) : asset;
+    const photos = type === 'ideas' ? newImageDraft(entry.images || []) : null;
+    showDialog('asset-files', '管理附件', `<form data-form="asset-files" data-type="${type}" data-id="${esc(key)}" data-version="${type === 'products' ? esc(entry.id) : ''}" ${photos ? 'data-attachments' : ''}>
+      <p class="panel-description">${esc(entry.title)}${type === 'products' ? ` · v${entry.number}。保存附件更改会生成新版本。` : ''}</p>
+      ${fileEditor(entry.files || [], photos)}
+      <div class="form-actions">${button('close-dialog', '取消', null)}<button type="submit" class="button primary">${icon('check', 17)}${type === 'products' ? '另存为新版本' : '保存附件'}</button></div></form>`, { style: 'dialog-wide' });
+    const form = $('[data-form="asset-files"]', dialog);
+    if (photos) editorImages.set(form, photos);
+    if (clear !== undefined) clearAttachments(form);
   }
 
   function showCapture(text = '', origin = null, sourceIds = [], folderId = '') {
@@ -1224,16 +1391,13 @@
     const draft = imageDraftFor(form);
     const documents = documentDraft(form);
     if (draft.reading) throw new Error('图片正在读取，请稍候。');
-    const originalOrder = attachmentOrder(draft.original);
-    const imagesChanged = originalOrder !== attachmentOrder(draft.items);
     const tags = unique(String(values.get('tags')).split(/[,，、\n]+/).map(tag => clean(tag, 18)).filter(Boolean)).slice(0, 8);
     await save(data => {
       const idea = data.ideas.find(entry => entry.id === form.dataset.id);
       if (!idea) throw new Error('这条想法已被移除。');
-      if (imagesChanged && originalOrder !== attachmentOrder(idea.images)) throw new Error('这条想法的图片已在另一页面修改，请刷新后再试。');
-      const images = imagesChanged ? draft.items : idea.images || [];
-      const files = filesForEdit(idea, documents);
-      if (!title || (!text.trim() && !imageText.trim() && !images.length && !files.length)) throw new Error('请填写标题，并保留文字或原件。');
+      const images = attachmentsForEdit(idea, 'images', draft);
+      const files = attachmentsForEdit(idea, 'files', documents);
+      if (!title) throw new Error('请填写标题。');
       const kind = Research.ideaKinds.includes(values.get('kind')) ? values.get('kind') : idea.kind;
       const sourceIds = values.getAll('sources').filter(key => data.sources.some(source => source.id === key));
       const folderId = validFolder(data, values.get('folderId') ?? idea.folderId);
@@ -1241,6 +1405,36 @@
     }, attachmentWrites(draft, documents));
     if (form.isConnected) render();
     toast('想法已更新。');
+  }
+
+  async function submitAssetAttachments(form) {
+    const { type, id: key } = form.dataset;
+    const documents = documentDraft(form);
+    const photos = imageDraftFor(form);
+    if (photos?.reading) throw new Error('图片正在读取，请稍候。');
+    const changed = draft => draft && attachmentOrder(draft.items) !== attachmentOrder(draft.original);
+    if (!changed(documents) && !changed(photos)) {
+      dialog.close();
+      return;
+    }
+    const writes = attachmentWrites(photos, documents);
+    if (type === 'products') {
+      const { product, version } = versionFromForm(form);
+      const draft = { title: version.title, summary: version.summary, sections: version.sections, method: 'manual', files: documents.items };
+      await persistVersion(form, draft, version.context, product.id, version.id, { writes });
+      return;
+    }
+    await save(data => {
+      const entry = data[type].find(item => item.id === key);
+      if (!entry) throw new Error('找不到这条记录。');
+      const files = attachmentsForEdit(entry, 'files', documents);
+      if (photos) entry.images = attachmentsForEdit(entry, 'images', photos);
+      Object.assign(entry, { files, updatedAt: new Date().toISOString(), example: false });
+    }, writes);
+    if (form.isConnected) dialog.close();
+    if (state.route[0] === 'folders' || (state.route[0] === 'ideas' && state.route[1] === key)) render();
+    else refreshLists();
+    toast('附件已保存。');
   }
 
   async function organizeEditor(control) {
@@ -1313,7 +1507,7 @@
       const source = sourceKey ? data.sources.find(entry => entry.id === sourceKey) : null;
       if (sourceKey && !source) throw new Error('这份资料已被移除。');
       const fields = { title, kind, url, notes, folderId: validFolder(data, values.get('folderId') ?? source?.folderId),
-        files: filesForEdit(source || {}, documents), updatedAt: now, example: false };
+        files: attachmentsForEdit(source || {}, 'files', documents), updatedAt: now, example: false };
       if (source) Object.assign(source, fields);
       else data.sources.push({ ...fields, id: id(), createdAt: now });
     }, documents.files);
@@ -1472,7 +1666,7 @@
     const texts = fields.getAll('section-text');
     const sections = fields.getAll('section-title').map((value, index) => ({ title: clean(value, 100), text: clean(texts[index], 8000) }));
     if (sections.some(section => !section.title || !section.text)) throw new Error('请填写每个小节的标题和内容。');
-    if (!title || (!summary && !sections.length && !documents.items.length)) throw new Error('请填写标题，并添加正文、说明或原件。');
+    if (!title || (!version && !summary && !sections.length && !documents.items.length)) throw new Error('请填写标题，并添加正文、说明或原件。');
     const kind = Research.productKinds.includes(fields.get('kind')) ? fields.get('kind') : Research.productKinds[0];
     const context = version ? { ...version.context, revision: '' } : { kind, ideas: [], sources: [], direction: '', revision: '' };
     await persistVersion(form, { title, summary, sections, files: documents.items, method: 'manual' }, context, product?.id, version?.id,
@@ -1713,22 +1907,18 @@
     'move-asset': control => showMoveAsset(control.dataset.type, control.dataset.id),
     'asset-md': control => exportAssetDocument(control.dataset.type, control.dataset.id),
     'asset-zip': control => whileBusy(control, '正在打包…', () => exportAssetZip(control.dataset)),
+    'manage-attachments': control => showAssetAttachments(control.dataset),
+    'edit-attachment': control => whileBusy(control, '打开中…', () => showAttachmentEdit(control)),
+    'close-attachment-edit': () => attachmentDialog.close(),
+    'remove-attachment': removeAttachment,
+    'clear-attachments': control => clearAttachments(control.closest('form')),
+    'undo-attachments': control => undoAttachments(control.closest('form')),
     'edit-source': control => { const source = byId('sources', control.dataset.id); if (source) showSource(source); },
     'search-source': control => openSearchSource(control.dataset.id),
     'pick-text-file': () => $('#source-file')?.click(),
     'pick-files': control => $('[data-document-input]', control.closest('form')).click(),
     'pick-directory': control => $('[data-directory-input]', control.closest('form')).click(),
     'preview-file': control => { void previewFile(control).catch(fail); },
-    'remove-file': control => {
-      const form = control.closest('form');
-      const draft = documentDraft(form);
-      if ($('button[type="submit"]', form)?.dataset.busy) return;
-      draft.items = draft.items.filter(file => file.id !== control.dataset.id);
-      draft.files.delete(`file:${control.dataset.id}`);
-      draft.error = '';
-      updateDocuments(form, draft);
-      $('[data-action="pick-files"]', form)?.focus();
-    },
     'paste-excerpt': () => {
       const { field, text } = fileExcerpt || {};
       if (!field?.isConnected) return;
@@ -1739,7 +1929,6 @@
     },
     'pick-images': control => $('[data-image-input]', control.closest(imageForm)).click(),
     'preview-image': control => { void previewImage(control).catch(fail); },
-    'remove-image': removeImage,
     'transcribe-images': control => whileBusy(control, '正在识图…', () => transcribeImages(control)),
     'zoom-image': control => {
       const expanded = $('.image-viewer', imageDialog).classList.toggle('full-size');
@@ -1784,6 +1973,7 @@
     quick: ['正在保存…', submitCapture], capture: ['正在保存…', submitCapture], source: ['正在保存…', submitSource],
     'edit-idea': ['正在保存…', submitIdea], compose: ['正在生成…', form => compose(form)], review: ['正在保存…', submitReview],
     'edit-draft': ['正在保存…', submitDraftEdit],
+    'asset-files': ['正在保存…', submitAssetAttachments], 'edit-attachment': ['正在应用…', submitAttachmentEdit],
     folder: ['正在保存…', submitFolder], 'assign-folder': ['正在移动…', submitMove], 'move-asset': ['正在移动…', submitMove],
     iterate: ['正在迭代…', form => {
       const { product, version } = versionFromForm(form);
@@ -1826,7 +2016,7 @@
   });
 
   document.addEventListener('paste', event => {
-    if (!state.data || imageDialog.open || !event.clipboardData) return;
+    if (!state.data || imageDialog.open || attachmentDialog.open || !event.clipboardData) return;
     const source = event.clipboardData;
     const images = Array.from(source.files).filter(file => file.type.startsWith('image/'));
     if (!images.length) {
@@ -1865,9 +2055,9 @@
     if (!files.length) return;
     event.preventDefault();
     const form = zone.closest('form');
-    const pictures = zone.classList.contains('file-editor') ? [] : files.filter(file => /image\/(png|jpeg|webp|gif)$/i.test(file.type));
-    if (pictures.length) void addImages(form, pictures).catch(fail);
+    const pictures = imageDraftFor(form) ? files.filter(file => /image\/(png|jpeg|webp|gif)$/i.test(file.type)) : [];
     addDocuments(form, files.filter(file => !pictures.includes(file)));
+    if (pictures.length) void addImages(form, pictures).catch(fail);
   });
 
   document.addEventListener('input', event => {
@@ -1898,6 +2088,12 @@
       const files = Array.from(target.files);
       target.value = '';
       try { addDocuments(target.form, files); } catch (error) { fail(error); }
+    }
+    if (target.name === 'replacement' && target.form?.dataset.form === 'edit-attachment') {
+      const field = target.form.elements.path;
+      const replacement = target.files[0];
+      if (replacement) field.value = field.value.slice(0, field.value.lastIndexOf('/') + 1) + replacement.name;
+      if (target.form.elements.contents) target.form.elements.contents.disabled = Boolean(replacement);
     }
     if (target.name === 'folderId') {
       if (target.form?.dataset.form === 'capture') state.capture.folderId = target.value;
@@ -1947,7 +2143,7 @@
   });
 
   document.addEventListener('keydown', event => {
-    if (imageDialog.open) return;
+    if (imageDialog.open || attachmentDialog.open) return;
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && state.data) {
       if (dialog.open && state.modal?.type !== 'search') return;
       event.preventDefault();
@@ -1976,6 +2172,11 @@
     if (imageDialog.open) return;
     closePreview();
     imageDialog.replaceChildren();
+  });
+  attachmentDialog.addEventListener('close', () => {
+    if (attachmentDialog.open) return;
+    attachmentEdit = undefined;
+    attachmentDialog.replaceChildren();
   });
   window.addEventListener('resize', drawHero);
   window.addEventListener('hashchange', () => {

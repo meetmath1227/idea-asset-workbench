@@ -6,6 +6,7 @@
   const maxTotal = 250 * mb;
   const maxCount = 100;
   const textPreview = 180000;
+  const textFormat = /\.(txt|md|markdown|csv|tsv|json|tex|log|xml|html|yaml|yml|bib|ipynb|py|js)$/iu;
 
   function segment(value) {
     const name = value.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').trim().replace(/\.+$/, '') || '未命名';
@@ -39,7 +40,7 @@
 
   async function preview(file, blob) {
     const path = file.path.toLowerCase();
-    if (/\.(txt|md|markdown|csv|tsv|json|tex|log|xml|html|yaml|yml|bib|ipynb|py|js)$/u.test(path)) {
+    if (textFormat.test(path)) {
       return { text: await blob.slice(0, textPreview).text(), truncated: blob.size > textPreview };
     }
     if (path.endsWith('.docx')) {
@@ -75,6 +76,14 @@
     return {};
   }
 
+  async function editableText(path, blob) {
+    if (!textFormat.test(path) || blob.size > textPreview) return null;
+    try {
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(await blob.arrayBuffer());
+      return text.includes('\0') ? null : text;
+    } catch { return null; }
+  }
+
   function encode(blob) {
     return ImageNotes.encode(blob.slice(0, blob.size, 'application/octet-stream'));
   }
@@ -97,5 +106,5 @@
     });
   }
 
-  globalThis.AssetFiles = { maxFile, maxTotal, maxCount, segment, safePath, mediaType, metadata, sizeLabel, fileName, preview, encode, decode, zip };
+  globalThis.AssetFiles = { maxFile, maxTotal, maxCount, segment, safePath, mediaType, metadata, sizeLabel, fileName, preview, editableText, encode, decode, zip };
 })();
