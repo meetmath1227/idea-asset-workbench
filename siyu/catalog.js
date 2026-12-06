@@ -6,6 +6,8 @@
   const children = (data, parentId) => folders(data).filter(folder => (folder.parentId || '') === parentId)
     .sort((a, b) => a.title.localeCompare(b.title, 'zh-CN'));
   const latest = product => product.versions.reduce((a, b) => a.number > b.number ? a : b);
+  const lastVersionNumber = product => product.versions.reduce((number, entry) => Math.max(number, entry.number),
+    Number.isSafeInteger(product.lastVersionNumber) ? product.lastVersionNumber : 0);
 
   function trail(data, key) {
     const items = new Map(folders(data).map(folder => [folder.id, folder]));
@@ -31,8 +33,9 @@
     else {
       const { context, review } = entry;
       const parent = product.versions.find(version => version.id === entry.parentId);
+      const lineage = parent ? ` · 基于 v${parent.number}` : entry.parentNumber ? ` · 基于已删除的 v${entry.parentNumber}` : '';
       content = [
-        `v${entry.number}${parent ? ` · 基于 v${parent.number}` : ''} · ${new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long' }).format(new Date(entry.date))}`,
+        `v${entry.number}${lineage} · ${new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long' }).format(new Date(entry.date))}`,
         entry.summary, ...entry.sections.map(section => `## ${section.title}\n\n${section.text}`),
         context.direction && `## 研究方向\n\n${context.direction}`,
         context.revision && `## 本轮调整\n\n${context.revision}`,
@@ -117,5 +120,5 @@
     return { title, rows };
   }
 
-  globalThis.Catalog = { labels, folders, children, latest, trail, records, document, packPlan };
+  globalThis.Catalog = { labels, folders, children, latest, lastVersionNumber, trail, records, document, packPlan };
 })();

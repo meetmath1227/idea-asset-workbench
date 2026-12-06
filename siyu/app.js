@@ -217,9 +217,9 @@
     </div>`;
   }
 
-  function attachmentEntryActions(type, key, entry) {
+  function attachmentEntryActions(type, key, entry, extra = '') {
     const attr = `data-type="${type}" data-id="${esc(key)}"${type === 'products' ? ` data-version="${esc(entry.id)}"` : ''}`;
-    return `<div class="attachment-entry-actions">${button('manage-attachments', '管理附件', 'file', 'secondary compact', attr)}${button('manage-attachments', '清空附件', 'trash', 'secondary danger compact', `${attr} data-clear${attachmentCount(entry) ? '' : ' disabled'}`)}</div>`;
+    return `<div class="attachment-entry-actions">${button('manage-attachments', '管理附件', 'file', 'secondary compact', attr)}${button('manage-attachments', '清空附件', 'trash', 'secondary danger compact', `${attr} data-clear${attachmentCount(entry) ? '' : ' disabled'}`)}${extra}</div>`;
   }
 
   function folderOptions(value, exclude) {
@@ -374,10 +374,11 @@
   function renderIdea(idea) {
     if (!idea) return blank('bulb', '找不到这个想法', '可以从想法资产列表继续查看。', `<a class="button primary" href="#ideas">返回想法资产</a>`);
     const origin = idea.origin && byId('products', idea.origin.productId);
+    const originVersion = origin?.versions.find(version => version.id === idea.origin.versionId);
     const images = idea.images || [];
     return `<div class="detail-back"><a class="text-link" href="#ideas">${icon('back', 16)}返回想法资产</a></div>
       ${pageHeading(esc(idea.title), `${fullDate.format(new Date(idea.createdAt))}记录 · ${idea.example ? '示例' : modeLabel(idea.method) || '个人想法'}`, button('to-lab', '加入重组', 'flask', 'primary', `data-id="${esc(idea.id)}"`))}
-      ${idea.origin ? `<div class="notice provenance">${icon('branch', 17)}<span>来自${origin ? `<a href="#archive/${esc(origin.id)}/${esc(idea.origin.versionId)}">${esc(idea.origin.title)}</a>` : `「${esc(idea.origin.title)}」`}</span></div>` : ''}
+      ${idea.origin ? `<div class="notice provenance">${icon('branch', 17)}<span>来自${originVersion ? `<a href="#archive/${esc(origin.id)}/${esc(originVersion.id)}">${esc(idea.origin.title)}</a>` : `「${esc(idea.origin.title)}」`}</span></div>` : ''}
       <form class="detail-grid" data-form="edit-idea" data-id="${esc(idea.id)}" data-attachments>
         <section class="panel form-panel image-form"><div class="panel-head"><h2>想法原文</h2>${button('organize-idea', state.connected ? 'AI 整理' : '自动整理', 'sparkle', 'secondary compact')}</div>
           <label class="field"><span>标题</span><input name="title" required maxlength="100" value="${esc(idea.title)}"></label>
@@ -513,7 +514,7 @@
         <h3>${esc(version.title)}</h3><p class="card-excerpt">${esc(version.summary || filesFields(version).join('、'))}</p>
         <div class="tag-list">${pill(product.kind, 'purple')}${score === null ? pill('待评分') : `<span class="rating-chip">${icon('star', 14)}${score.toFixed(1)}</span>`}</div>
         <div class="asset-meta"><span>${icon('clock', 14)}${shortDate(version.date)}</span><span>${icon('layers', 14)}${product.versions.length} 个版本</span></div>
-      </a>${attachmentEntryActions('products', product.id, version)}</article>`;
+      </a>${attachmentEntryActions('products', product.id, version, button('delete-product', '删除产物', null, 'subtle danger compact', `data-id="${esc(product.id)}"`))}</article>`;
     }).join('');
   }
 
@@ -554,15 +555,26 @@
     </section>`;
   }
 
+  function versionHistory(product, currentId) {
+    return newer(product.versions).map(entry => `<div class="version-item"><a class="version-row${entry.id === currentId ? ' current' : ''}" data-version="${esc(entry.id)}" href="#archive/${esc(product.id)}/${esc(entry.id)}"${entry.id === currentId ? ' aria-current="true"' : ''}><span class="version-tile">v${entry.number}</span><span><strong>${entry.id === currentId ? '当前查看' : esc(truncate(entry.title, 17))}</strong><small>${shortDate(entry.date)}${entry.review ? ` · ${average(entry.review).toFixed(1)} 分` : ' · 待评分'}</small></span>${icon('chevron', 14)}</a>
+      ${button('delete-version', '删除版本', null, 'subtle danger compact', `data-id="${esc(product.id)}" data-version="${esc(entry.id)}" aria-label="删除 v${entry.number}"`)}</div>`).join('');
+  }
+
+  function versionLineage(product, version) {
+    const parent = product.versions.find(entry => entry.id === version.parentId);
+    if (parent) return ` · 基于 <a class="text-link" href="#archive/${esc(product.id)}/${esc(parent.id)}">v${parent.number}</a>`;
+    return Number.isSafeInteger(version.parentNumber) ? ` · 基于已删除的 v${version.parentNumber}` : '';
+  }
+
   function renderProduct(product, versionKey) {
     if (!product) return blank('history', '找不到这个产物', '可从档案列表查看其他草稿。', '<a class="button primary" href="#archive">返回迭代档案</a>');
-    const version = product.versions.find(entry => entry.id === versionKey) || latest(product);
-    const parent = product.versions.find(entry => entry.id === version.parentId);
-    const method = { ai: 'AI 重组', local: '本地重组', manual: parent ? '手动修订' : '手动登记' }[version.method];
+    const version = versionKey ? product.versions.find(entry => entry.id === versionKey) : latest(product);
+    if (!version) return blank('history', '找不到这个版本', '这个产物还有其他版本可查看。', `<a class="button primary" href="#archive/${esc(product.id)}">查看最新版本</a>`);
+    const method = { ai: 'AI 重组', local: '本地重组', manual: version.parentId ? '手动修订' : '手动登记' }[version.method];
     const versionAttr = `data-version="${esc(version.id)}"`;
     return `<div class="detail-back"><a class="text-link" href="#archive">${icon('back', 16)}返回迭代档案</a></div>
       <header class="page-heading product-heading"><div><div class="product-kicker">${pill(product.kind, 'purple')}${pill(`v${version.number}`, 'green')}${version.method === 'sample' ? pill('示例') : ''}</div><h1>${esc(version.title)}</h1>
-        <p>${fullDate.format(new Date(version.date))}${method ? ` · ${method}` : ''}${parent ? ` · 基于 <a class="text-link" href="#archive/${esc(product.id)}/${esc(parent.id)}">v${parent.number}</a>` : ''}${product.folderId ? ` · <a class="text-link" href="#folders/${esc(product.folderId)}">${esc(Catalog.trail(state.data, product.folderId).map(folder => folder.title).join(' / '))}</a>` : ''}</p></div>
+        <p>${fullDate.format(new Date(version.date))}${method ? ` · ${method}` : ''}<span data-version-lineage>${versionLineage(product, version)}</span>${product.folderId ? ` · <a class="text-link" href="#folders/${esc(product.folderId)}">${esc(Catalog.trail(state.data, product.folderId).map(folder => folder.title).join(' / '))}</a>` : ''}</p></div>
         <div class="page-actions">${button('edit-draft', '编辑草稿', 'pen', 'secondary', versionAttr)}${button('iterate', '基于此版本迭代', 'loop', 'primary', versionAttr)}</div></header>
       <div class="detail-grid product-grid"><div class="product-main">
         <article class="panel manuscript"><div class="panel-head"><h2>产物正文</h2><div class="panel-actions">${button('reseed', '沉淀为想法', 'bulb', 'secondary compact', versionAttr)}${button('download-version', '导出文档', 'download', 'secondary compact', versionAttr)}${button('asset-zip', '打包 ZIP', 'layers', 'secondary compact', `data-type="products" data-id="${esc(product.id)}" ${versionAttr}`)}</div></div>
@@ -572,8 +584,8 @@
         </article>${renderTrace(version)}
       </div><aside class="product-aside">${renderRating(version)}
         <section class="panel form-panel version-panel"><div class="panel-head"><div class="panel-title"><span class="icon-tile green small">${icon('history', 18)}</span><h2>版本历史</h2></div></div>
-          <div class="version-list">${newer(product.versions).map(entry => `<a class="version-row${entry.id === version.id ? ' current' : ''}" href="#archive/${esc(product.id)}/${esc(entry.id)}"${entry.id === version.id ? ' aria-current="true"' : ''}><span class="version-tile">v${entry.number}</span><span><strong>${entry.id === version.id ? '当前查看' : esc(truncate(entry.title, 17))}</strong><small>${shortDate(entry.date)}${entry.review ? ` · ${average(entry.review).toFixed(1)} 分` : ' · 待评分'}</small></span>${icon('chevron', 14)}</a>`).join('')}</div>
-          ${Catalog.folders(state.data).length ? `<div class="asset-exports">${button('move-asset', '移动到文件夹', 'folder', 'secondary compact', `data-type="products" data-id="${esc(product.id)}"`)}</div>` : ''}
+          <div class="version-list">${versionHistory(product, version.id)}</div>
+          <div class="attachment-entry-actions asset-exports">${Catalog.folders(state.data).length ? button('move-asset', '移动到文件夹', 'folder', 'secondary compact', `data-type="products" data-id="${esc(product.id)}"`) : ''}${button('delete-product', '删除产物', 'trash', 'secondary danger compact', `data-id="${esc(product.id)}"`)}</div>
         </section></aside>
       </div>`;
   }
@@ -738,6 +750,16 @@
       first.innerHTML = ideaChoices(state.lab.ideaIds, state.lab.q);
       updateLabSelection();
     }
+    const [page, productKey, versionKey] = state.route;
+    if (page === 'archive' && productKey) {
+      const product = byId('products', productKey);
+      const version = product && (versionKey ? product.versions.find(entry => entry.id === versionKey) : latest(product));
+      const history = $('.version-list', main);
+      if (version && history && $('[aria-current="true"]', history)?.dataset.version === version.id) {
+        history.innerHTML = versionHistory(product, version.id);
+        $('[data-version-lineage]', main).innerHTML = versionLineage(product, version);
+      } else render();
+    } else if (page === 'folders') render();
     watchImagePreviews(main);
   }
 
@@ -1595,6 +1617,40 @@
     }, '删除', 'danger-solid');
   }
 
+  function deleteArchiveEntry(key, versionKey) {
+    const product = byId('products', key);
+    const version = product?.versions.find(entry => entry.id === versionKey);
+    if (!product || (versionKey && !version)) throw new Error('找不到要删除的档案。');
+    const title = esc((version || latest(product)).title);
+    const message = version
+      ? `删除「${title}」v${version.number} 的正文、评分和版本附件。${product.versions.length === 1 ? '这是唯一版本，删除后该产物也会从档案移除。' : ''}`
+      : `删除「${title}」及其全部版本、评分和版本附件。`;
+    confirm(version ? '删除版本' : '删除产物', `${message} 此操作无法撤销。`, async () => {
+      let removedProduct = false;
+      await save(data => {
+        const item = data.products.find(entry => entry.id === key);
+        const removed = item?.versions.find(entry => entry.id === versionKey);
+        if (!item || (versionKey && !removed)) throw new Error('这条档案已被其他页面删除。');
+        if (!removed || item.versions.length === 1) {
+          data.products = data.products.filter(entry => entry.id !== key);
+          removedProduct = true;
+          return;
+        }
+        item.lastVersionNumber = Catalog.lastVersionNumber(item);
+        item.versions = item.versions.filter(entry => entry.id !== versionKey);
+        for (const entry of item.versions) if (entry.parentId === versionKey) entry.parentNumber = removed.number;
+        item.updatedAt = new Date().toISOString();
+        item.example = false;
+      });
+      const [page, currentProduct, currentVersion] = state.route;
+      if (page === 'archive' && currentProduct === key && removedProduct) routeTo('archive');
+      else if (page === 'archive' && currentProduct === key && versionKey === currentVersion) routeTo(`archive/${key}`);
+      else if (page === 'archive' && currentProduct === key) refreshLists();
+      else render();
+      toast(removedProduct ? '已删除产物。' : `已删除 v${version.number}。`);
+    }, version ? '确认删除版本' : '确认删除产物', 'danger-solid');
+  }
+
   function updateLabSelection() {
     const lab = state.lab;
     const count = lab.ideaIds.filter(key => byId('ideas', key)).length;
@@ -1635,7 +1691,8 @@
     await save(data => {
       const product = productKey ? data.products.find(entry => entry.id === productKey) : { id: key, kind: context.kind, folderId: validFolder(data, folderId), createdAt: now, versions: [] };
       if (!product || (parentId && !product.versions.some(version => version.id === parentId))) throw new Error('原产物已被移除。');
-      versionNumber = Math.max(0, ...product.versions.map(version => version.number)) + 1;
+      versionNumber = Catalog.lastVersionNumber(product) + 1;
+      if (!Number.isSafeInteger(versionNumber)) throw new Error('无法继续分配版本号。');
       product.versions.push({ ...draft, id: versionKey, number: versionNumber, parentId, context, date: now, review: null });
       product.updatedAt = now;
       product.example = false;
@@ -1943,6 +2000,8 @@
     'organize-idea': control => whileBusy(control, '正在整理…', () => organizeEditor(control)),
     'delete-idea': control => deleteEntry('ideas', control.dataset.id),
     'delete-source': control => deleteEntry('sources', control.dataset.id),
+    'delete-product': control => deleteArchiveEntry(control.dataset.id),
+    'delete-version': control => deleteArchiveEntry(control.dataset.id, control.dataset.version),
     'to-lab': control => { state.lab.ideaIds = unique([...state.lab.ideaIds, control.dataset.id]); routeTo('lab'); },
     'pair-ideas': control => { state.lab.ideaIds = unique([...state.lab.ideaIds, control.dataset.id, control.dataset.other]); routeTo('lab'); },
     'unpick-idea': control => { state.lab.ideaIds = state.lab.ideaIds.filter(key => key !== control.dataset.id); refreshLists(); },

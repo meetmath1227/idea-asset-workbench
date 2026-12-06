@@ -370,6 +370,8 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--green); }
 .score-options label:hover span { background: #eef5e9; }
 .review-panel .field { margin-top: 13px; }
 .version-list { display: grid; gap: 5px; }
+.version-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; align-items: center; }
+.version-item .button { padding-inline: 6px; }
 .version-row { display: flex; align-items: center; gap: 8px; padding: 7px; color: #344a3d; border: 1px solid transparent; border-radius: 8px; }
 .version-row:hover, .version-row.current { border-color: #d8e7d6; background: #f3f8f0; }
 .version-row > span:nth-child(2) { flex: 1 1 auto; min-width: 0; }

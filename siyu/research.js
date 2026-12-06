@@ -275,8 +275,10 @@
       && (value.imageText == null || typeof value.imageText === 'string' && value.imageText.length <= 20000);
     const validSource = value => item(value) && sourceKinds.includes(value.kind)
       && typeof value.notes === 'string' && typeof value.url === 'string' && (!value.url || url(value.url)) && validFiles(value.files);
-    const validVersion = value => item(value) && Number.isInteger(value.number) && value.number > 0
+    const validVersionNumber = number => Number.isSafeInteger(number) && number > 0;
+    const validVersion = value => item(value) && validVersionNumber(value.number)
       && (!value.parentId || validId(value.parentId)) && validDate(value.date) && typeof value.summary === 'string'
+      && (value.parentNumber == null || validVersionNumber(value.parentNumber))
       && validList(value.sections, section => section && validTitle(section.title) && typeof section.text === 'string')
       && value.context && validList(value.context.ideas, validIdea) && validFiles(value.files)
       && validList(value.context.sources, validSource) && typeof value.context.direction === 'string'
@@ -288,6 +290,7 @@
       && (!value.origin || validId(value.origin.productId) && validId(value.origin.versionId) && validTitle(value.origin.title))));
     safeInfo(validList(data.sources, value => validSource(value) && validDate(value.createdAt) && validDate(value.updatedAt)));
     safeInfo(validList(data.products, value => value && validId(value.id) && productKinds.includes(value.kind)
+      && (value.lastVersionNumber == null || validVersionNumber(value.lastVersionNumber))
       && validDate(value.createdAt) && validDate(value.updatedAt) && Boolean(value.versions?.length)
       && validList(value.versions, validVersion) && noRepeatedId(value.versions)));
     for (const list of [data.ideas, data.sources, data.products]) safeInfo(noRepeatedId(list));
