@@ -1,11 +1,12 @@
 (function () {
   'use strict';
 
-  const { clean, unique, truncate, average } = Research;
+  const { clean, unique, truncate, average, ideaText } = Research;
   const $ = (selector, root = document) => root.querySelector(selector);
   const all = (selector, root = document) => [...root.querySelectorAll(selector)];
   const main = $('#main');
   const dialog = $('#dialog');
+  const imageDialog = $('#image-dialog');
 
   const icons = {
     mark: '<path d="M12 20v-8m0 3c-4.8 0-7.5-2.7-7.5-7 4.8 0 7.5 2.7 7.5 7Zm0-3.5c0-4.5 2.7-7 7.5-7 0 4.4-2.7 7-7.5 7Z"/><path d="M8 20h8"/>',
@@ -42,6 +43,7 @@
     database: '<ellipse cx="12" cy="5.5" rx="8" ry="3.5"/><path d="M4 5.5v13c0 2 3.6 3.5 8 3.5s8-1.5 8-3.5v-13M4 12c0 2 3.6 3.5 8 3.5s8-1.5 8-3.5"/>',
     download: '<path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/>',
     upload: '<path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.4"/><path d="m4 17 4-4 3 3 4.5-5 4.5 5"/>',
     alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/>',
     trash: '<path d="M4 7h16M9 7V4h6v3m3 0-.8 14H6.8L6 7m4 4v6m4-6v6"/>',
     user: '<circle cx="12" cy="8" r="3.2"/><path d="M5.2 20v-1.8c0-3 2.4-5.2 5.4-5.2h2.8c3 0 5.4 2.2 5.4 5.2V20"/>',
@@ -77,7 +79,10 @@
   const defaultProvider = { base: 'https://api.openai.com/v1', model: 'gpt-4.1-mini', hasServerKey: false };
   const savedProvider = remembered('siyu.provider.1', null);
   const supportsBrowserAI = location.protocol === 'https:';
-  const captureState = () => ({ text: '', sourceIds: [], auto: true, origin: null });
+  const newImageDraft = (items = []) => ({ items: [...items], original: items, files: new Map(), reading: false, error: '' });
+  const attachmentOrder = items => (items || []).map(image => image.id).join(',');
+  const editorImages = new WeakMap();
+  const captureState = () => ({ text: '', sourceIds: [], auto: true, origin: null, attachments: newImageDraft() });
   const state = {
     data: null,
     route: ['overview'],
@@ -160,12 +165,33 @@
     return `<label class="mini-search">${icon('search', 17)}<input type="search" aria-label="${placeholder}" placeholder="${placeholder}" data-filter="${name}" value="${esc(value)}"></label>`;
   }
 
+  function imagePreview(image, alt = '') {
+    return `<img alt="${esc(alt)}" data-image-preview="${esc(image.id)}" decoding="async">`;
+  }
+
+  function imageStrip(images, editable = false) {
+    return (images || []).map((image, index) => `<div class="image-attachment">
+      <button type="button" class="image-thumbnail" data-action="preview-image" data-id="${esc(image.id)}" data-name="${esc(image.name)}"
+        aria-label="查看图片 ${index + 1}：${esc(image.name)}" title="${esc(image.name)}">${imagePreview(image)}</button>
+      ${editable ? `<button type="button" class="image-remove" data-action="remove-image" data-id="${esc(image.id)}" aria-label="移除图片 ${index + 1}：${esc(image.name)}">${icon('x', 14)}</button>` : ''}
+    </div>`).join('');
+  }
+
+  function imageEditor(draft) {
+    return `<input type="file" data-image-input aria-label="选择图片" accept="${ImageNotes.accept}" multiple hidden>
+      <div class="image-strip" data-image-list ${draft.items.length ? '' : 'hidden'}>${imageStrip(draft.items, true)}</div>
+      <p class="image-status" data-image-status role="status" ${draft.reading || draft.error ? '' : 'hidden'}>${draft.reading ? '正在读取图片…' : esc(draft.error)}</p>`;
+  }
+
   function cardIdea(idea) {
     const color = ideaColor[idea.kind] || 'green';
     const sourceCount = idea.sourceIds.filter(key => byId('sources', key)).length;
+    const images = idea.images || [];
+    const note = ideaText(idea);
     return `<a class="asset-card idea-card" href="#ideas/${esc(idea.id)}">
       <div class="asset-card-top"><span class="icon-tile ${color}">${icon(ideaIcon[idea.kind] || 'bulb', 18)}</span>${pill(idea.kind, color)}</div>
-      <h3>${esc(idea.title)}</h3><p class="card-excerpt">${esc(idea.text)}</p>
+      <h3>${esc(idea.title)}</h3>${note || !images.length ? `<p class="card-excerpt">${esc(note)}</p>` : ''}
+      ${images.length ? `<div class="card-image">${imagePreview(images[0])}<span>${icon('image', 13)}${images.length} 张图片</span></div>` : ''}
       <div class="tag-list">${idea.tags.slice(0, 4).map(tag => pill(tag)).join('')}</div>
       <div class="asset-meta"><span>${icon('clock', 14)}${shortDate(idea.createdAt)}</span>
       <span>${icon('link', 14)}${sourceCount} 份资料</span></div>
@@ -191,10 +217,11 @@
 
   function captureForm(scope) {
     const model = state[scope];
-    return `<form class="capture-form" data-form="${scope}">
+    return `<form class="capture-form image-form" data-form="${scope}" data-attachments>
       <label class="sr-only" for="${scope}-text">想法原文</label>
-      <div class="capture-input"><textarea id="${scope}-text" data-capture="${scope}" name="text" rows="3" maxlength="12000" required placeholder="有什么一闪而过的念头？先写下来……">${textareaValue(model.text)}</textarea><span class="character-count" data-count="${scope}">${model.text.length} / 12000</span></div>
-      <div class="capture-footer">${sourcePicker(model.sourceIds, `${scope}-source`)}<div class="capture-submit"><span class="key-help">Ctrl + Enter</span><button class="button primary" type="submit">${icon('plus', 17)}<span>保存想法</span></button></div></div>
+      <div class="capture-input"><textarea id="${scope}-text" data-capture="${scope}" name="text" rows="3" maxlength="12000" placeholder="写下想法，或直接粘贴截图……">${textareaValue(model.text)}</textarea><span class="character-count" data-count="${scope}">${model.text.length} / 12000</span></div>
+      ${imageEditor(model.attachments)}
+      <div class="capture-footer"><div class="capture-tools">${button('pick-images', '添加图片', 'image', 'secondary compact', 'title="可以粘贴或拖入截图"')}${sourcePicker(model.sourceIds, `${scope}-source`)}</div><div class="capture-submit"><span class="key-help">Ctrl + Enter</span><button class="button primary" type="submit" ${model.attachments.reading ? 'disabled' : ''}>${icon('plus', 17)}<span>保存想法</span></button></div></div>
     </form>`;
   }
 
@@ -228,7 +255,7 @@
       <div class="desk-grid">
         <section class="panel quick-panel" id="quick-panel" aria-labelledby="quick-title">
           <div class="panel-head"><div class="panel-title"><span class="icon-tile green small">${icon('pen', 18)}</span><h2 id="quick-title">快速捕获</h2></div>${autoToggle('quick')}</div>
-          <p class="panel-description">先保留想法原文，标题、标签和资料关联可以随时调整。</p>
+          <p class="panel-description">文字和截图都能直接保存。也可以把图片拖进输入区。</p>
           ${captureForm('quick')}
         </section>
         <section class="panel loop-panel" aria-labelledby="loop-title">
@@ -253,9 +280,13 @@
     return terms.every(term => content.includes(term));
   }
 
+  function ideaMatches(query, idea) {
+    return includesQuery(query, idea.title, ideaText(idea), idea.tags, (idea.images || []).map(image => image.name));
+  }
+
   function ideasList() {
     const { q, kind, tag } = state.ideaFilter;
-    const list = updated(state.data.ideas).filter(idea => (!kind || idea.kind === kind) && (!tag || idea.tags.includes(tag)) && includesQuery(q, idea.title, idea.text, idea.tags));
+    const list = updated(state.data.ideas).filter(idea => (!kind || idea.kind === kind) && (!tag || idea.tags.includes(tag)) && ideaMatches(q, idea));
     return list.length ? list.map(cardIdea).join('') : blank('bulb', q || kind || tag ? '没有符合条件的想法' : '还没有想法资产', q || kind || tag ? '试试别的关键词或标签。' : '随手记下一句话，日后可以从这里重新找到它。', !state.data.ideas.length ? button('new-idea', '记录想法', 'plus', 'primary') : '');
   }
 
@@ -284,13 +315,21 @@
   function renderIdea(idea) {
     if (!idea) return blank('bulb', '找不到这个想法', '可以从想法资产列表继续查看。', `<a class="button primary" href="#ideas">返回想法资产</a>`);
     const origin = idea.origin && byId('products', idea.origin.productId);
+    const images = idea.images || [];
     return `<div class="detail-back"><a class="text-link" href="#ideas">${icon('back', 16)}返回想法资产</a></div>
       ${pageHeading(esc(idea.title), `${fullDate.format(new Date(idea.createdAt))}记录 · ${idea.example ? '示例' : modeLabel(idea.method) || '个人想法'}`, button('to-lab', '加入重组', 'flask', 'primary', `data-id="${esc(idea.id)}"`))}
       ${idea.origin ? `<div class="notice provenance">${icon('branch', 17)}<span>来自${origin ? `<a href="#archive/${esc(origin.id)}/${esc(idea.origin.versionId)}">${esc(idea.origin.title)}</a>` : `「${esc(idea.origin.title)}」`}</span></div>` : ''}
-      <form class="detail-grid" data-form="edit-idea" data-id="${esc(idea.id)}">
-        <section class="panel form-panel"><div class="panel-head"><h2>想法原文</h2>${button('organize-idea', state.connected ? 'AI 整理' : '自动整理', 'sparkle', 'secondary compact')}</div>
+      <form class="detail-grid" data-form="edit-idea" data-id="${esc(idea.id)}" data-attachments>
+        <section class="panel form-panel image-form"><div class="panel-head"><h2>想法原文</h2>${button('organize-idea', state.connected ? 'AI 整理' : '自动整理', 'sparkle', 'secondary compact')}</div>
           <label class="field"><span>标题</span><input name="title" required maxlength="100" value="${esc(idea.title)}"></label>
-          <label class="field"><span>原文</span><textarea name="text" required maxlength="12000" rows="9">${textareaValue(idea.text)}</textarea></label>
+          <label class="field"><span>文字笔记</span><textarea name="text" maxlength="12000" rows="${images.length ? 4 : 7}" placeholder="补充这条想法，或直接粘贴截图">${textareaValue(idea.text)}</textarea></label>
+          <div class="image-toolbar"><h3>图片</h3>${button('pick-images', '添加图片', 'image', 'secondary compact')}</div>
+          ${imageEditor(newImageDraft(images))}
+          <div class="image-transcript" data-image-transcript ${images.length || idea.imageText ? '' : 'hidden'}>
+            <div class="image-toolbar"><label for="idea-image-text">图片文字</label>${state.connected ? button('transcribe-images', 'AI 提取文字', 'sparkle', 'secondary compact', images.length ? '' : 'disabled') : ''}</div>
+            <div class="field"><textarea id="idea-image-text" name="imageText" rows="3" maxlength="20000" placeholder="在这里补充或修改截图里的文字，就能搜索和重组。">${textareaValue(idea.imageText)}</textarea></div>
+            ${state.connected ? '<p class="field-note">提取时会把所附图片发送给当前连接的模型。请使用支持图片输入的模型。</p>' : ''}
+          </div>
           <div class="form-actions">${button('delete-idea', '删除想法', 'trash', 'subtle danger', `data-id="${esc(idea.id)}"`)}<button class="button primary" type="submit">${icon('check', 17)}保存更改</button></div>
         </section>
         <aside class="product-aside"><section class="panel form-panel"><div class="panel-head"><h2>资产信息</h2></div>
@@ -327,11 +366,11 @@
   }
 
   function ideaChoices(picked, filter = '', exclude = [], name = 'lab-idea') {
-    const ideas = updated(state.data.ideas).filter(idea => !exclude.includes(idea.id) && includesQuery(filter, idea.title, idea.text, idea.tags));
+    const ideas = updated(state.data.ideas).filter(idea => !exclude.includes(idea.id) && ideaMatches(filter, idea));
     if (!ideas.length) return '<p class="picker-empty">没有可选的想法。</p>';
     return ideas.map(idea => `<label class="lab-choice${picked.includes(idea.id) ? ' is-picked' : ''}">
       <input type="checkbox" name="${name}" value="${esc(idea.id)}"${picked.includes(idea.id) ? ' checked' : ''}>
-      <span class="lab-choice-copy"><strong>${esc(idea.title)}</strong><small>${esc(truncate(idea.text, 120))}</small></span>${pill(idea.kind, ideaColor[idea.kind])}</label>`).join('');
+      <span class="lab-choice-copy"><strong>${esc(idea.title)}</strong><small>${esc(truncate(ideaText(idea), 120) || (idea.images?.length ? `${idea.images.length} 张图片` : ''))}</small></span>${pill(idea.kind, ideaColor[idea.kind])}</label>`).join('');
   }
 
   function labSelections() {
@@ -412,7 +451,9 @@
       ${revision ? `<p class="trace-direction"><strong>本轮调整</strong>${esc(revision)}</p>` : ''}
       <div class="trace-grid"><div><h3>想法 · ${ideas.length}</h3>${ideas.map(idea => {
         const exists = byId('ideas', idea.id);
-        return `<details class="trace-item"><summary>${icon('bulb', 15)}<span>${esc(idea.title)}</span>${icon('down', 13)}</summary><p>${esc(idea.text)}</p>${exists ? `<a class="text-link" href="#ideas/${esc(idea.id)}">查看想法${icon('arrow', 14)}</a>` : ''}</details>`;
+        return `<details class="trace-item"><summary>${icon('bulb', 15)}<span>${esc(idea.title)}</span>${icon('down', 13)}</summary>
+          ${idea.text ? `<p>${esc(idea.text)}</p>` : ''}${idea.imageText ? `<p><strong>图片文字</strong><br>${esc(idea.imageText)}</p>` : ''}
+          ${idea.images?.length ? `<div class="image-strip">${imageStrip(idea.images)}</div>` : ''}${exists ? `<a class="text-link" href="#ideas/${esc(idea.id)}">查看想法${icon('arrow', 14)}</a>` : ''}</details>`;
       }).join('')}</div><div><h3>资料 · ${sources.length}</h3>${sources.map(source => {
         const address = Research.url(source.url);
         return `<details class="trace-item"><summary>${icon('book', 15)}<span>${esc(source.title)}</span>${icon('down', 13)}</summary><p>${esc(source.notes) || '这份资料没有摘录。'}</p>${address ? `<a class="text-link" href="${esc(address)}" target="_blank" rel="noopener noreferrer">打开资料${icon('upRight', 14)}</a>` : ''}</details>`;
@@ -460,7 +501,7 @@
           </form>
         </section>
         <section class="panel form-panel"><div class="panel-head"><div class="panel-title"><span class="icon-tile blue small">${icon('database', 18)}</span><h2>工作区数据</h2></div></div>
-          <p class="panel-description">备份包含想法、资料、重组产物及每个版本的评分。更换设备或清理浏览器数据前，可以导出并在新工作区导入。</p>
+          <p class="panel-description">备份包含想法、截图、资料、重组产物和评分。更换设备时，可以导出并在新工作区导入。</p>
           <div class="settings-actions">
             <div><div><strong>导出备份</strong><small>保存工作区 JSON 文件</small></div>${button('download-backup', '导出', 'download', 'secondary compact')}</div>
             <div><div><strong>导入备份</strong><small>使用备份恢复整个工作区</small></div>${button('upload-backup', '导入', 'upload', 'secondary compact')}</div>
@@ -588,6 +629,9 @@
       sources: renderSources, lab: renderLab, archive: () => item ? renderProduct(byId('products', item), version) : renderArchive(), settings: renderSettings,
     };
     main.innerHTML = views[page]();
+    const editor = $('[data-form="edit-idea"]', main);
+    if (editor) editorImages.set(editor, newImageDraft(byId('ideas', item).images || []));
+    watchImagePreviews(main);
     if (page === 'overview') requestAnimationFrame(drawHero);
   }
 
@@ -599,6 +643,137 @@
       first.innerHTML = ideaChoices(state.lab.ideaIds, state.lab.q);
       updateLabSelection();
     }
+    watchImagePreviews(main);
+  }
+
+  function imageDraftFor(form) {
+    if (!form?.hasAttribute('data-attachments')) return null;
+    if (form.dataset.form !== 'edit-idea') return state[form.dataset.form].attachments;
+    return editorImages.get(form);
+  }
+
+  const imageForm = 'form[data-attachments]';
+  const previewUrls = new Map();
+  const previewObserver = new IntersectionObserver(entries => {
+    const visible = entries.filter(entry => entry.isIntersecting).map(entry => entry.target);
+    if (visible.length) void renderImagePreviews(visible).catch(fail);
+  });
+
+  async function renderImagePreviews(elements) {
+    const needed = [];
+    for (const img of elements) {
+      previewObserver.unobserve(img);
+      const key = img.dataset.imagePreview;
+      const file = imageDraftFor(img.closest(imageForm))?.files.get(key);
+      needed.push({ img, key, file });
+    }
+    const { files } = await WorkspaceStore.readImages(needed.filter(entry => !entry.file).map(entry => entry.key));
+    for (const { img, key, file } of needed) {
+      const blob = file || files.get(key);
+      if (!img.isConnected || !blob || previewUrls.get(img)) continue;
+      const url = URL.createObjectURL(blob);
+      previewUrls.set(img, url);
+      img.src = url;
+    }
+  }
+
+  function watchImagePreviews(root) {
+    for (const [img, url] of previewUrls) {
+      if (img.isConnected) continue;
+      previewObserver.unobserve(img);
+      if (url) URL.revokeObjectURL(url);
+      previewUrls.delete(img);
+    }
+    for (const img of all('img[data-image-preview]', root)) {
+      if (previewUrls.has(img)) continue;
+      previewUrls.set(img, null);
+      previewObserver.observe(img);
+    }
+  }
+
+  function updateImageEditor(form, draft) {
+    if (!form.isConnected) {
+      const scope = form.dataset.form;
+      if (state[scope]?.attachments !== draft) return;
+      form = $(`form[data-form="${scope}"]`);
+      if (!form) return;
+    }
+    const list = $('[data-image-list]', form);
+    list.innerHTML = imageStrip(draft.items, true);
+    list.hidden = !draft.items.length;
+    const caption = $('[data-image-status]', form);
+    caption.textContent = draft.reading ? '正在读取图片…' : draft.error;
+    caption.hidden = !caption.textContent;
+    const submit = $('button[type="submit"]', form);
+    if (!submit.dataset.busy) submit.disabled = draft.reading;
+    $('[data-action="pick-images"]', form).disabled = draft.reading;
+    const transcript = $('[data-image-transcript]', form);
+    if (transcript) {
+      transcript.hidden = !draft.items.length && !form.elements.imageText.value;
+      const assist = $('[data-action="transcribe-images"]', form);
+      if (assist && !assist.dataset.busy) assist.disabled = !draft.items.length || draft.reading;
+    }
+    watchImagePreviews(form);
+  }
+
+  async function addImages(form, files, pasted = false) {
+    const draft = imageDraftFor(form);
+    if (!files.length || draft.reading || $('button[type="submit"]', form).dataset.busy) return;
+    const space = Research.imageLimit - draft.items.length;
+    const errors = files.length > space ? new Set([`每条想法最多添加 ${Research.imageLimit} 张图片。`]) : new Set();
+    const selected = files.slice(0, space);
+    draft.reading = !!selected.length;
+    draft.error = '';
+    updateImageEditor(form, draft);
+    for (const file of selected) {
+      try {
+        const blob = await ImageNotes.openFile(file);
+        const name = pasted ? `截图.${blob.type === 'image/jpeg' ? 'jpg' : blob.type.split('/')[1]}` : clean(file.name, 120) || '图片';
+        const key = id();
+        draft.items.push({ id: key, name });
+        draft.files.set(key, blob);
+        if (form.dataset.form === 'edit-idea') form.dataset.dirty = 'true';
+      } catch (error) { errors.add(error.message); }
+    }
+    draft.reading = false;
+    draft.error = [...errors].join(' ');
+    updateImageEditor(form, draft);
+  }
+
+  function removeImage(control) {
+    const form = control.closest(imageForm);
+    const draft = imageDraftFor(form);
+    if (draft.reading || $('button[type="submit"]', form).dataset.busy) return;
+    draft.items = draft.items.filter(image => image.id !== control.dataset.id);
+    draft.files.delete(control.dataset.id);
+    draft.error = '';
+    form.dataset.dirty = 'true';
+    updateImageEditor(form, draft);
+    $('[data-action="pick-images"]', form).focus();
+  }
+
+  async function attachmentFiles(images, draft) {
+    const { files } = await WorkspaceStore.readImages(images.filter(image => !draft?.files.has(image.id)).map(image => image.id));
+    return images.map(image => {
+      const blob = draft?.files.get(image.id) || files.get(image.id);
+      if (!blob) throw new Error('找不到图片，请刷新工作区后重试。');
+      return blob;
+    });
+  }
+
+  let openImageUrl;
+  async function previewImage(control) {
+    const name = control.dataset.name;
+    const [blob] = await attachmentFiles([{ id: control.dataset.id }], imageDraftFor(control.closest(imageForm)));
+    if (!control.isConnected) return;
+    if (openImageUrl) URL.revokeObjectURL(openImageUrl);
+    openImageUrl = URL.createObjectURL(blob);
+    imageDialog.innerHTML = `<header class="dialog-head"><h2 id="image-title">${esc(name)}</h2>
+      <div class="panel-actions">${button('zoom-image', '原尺寸', 'search', 'secondary compact', 'aria-pressed="false"')}
+      <a class="button secondary compact" href="${esc(openImageUrl)}" download="${esc(name)}">${icon('download', 16)}下载图片</a>
+      <button type="button" class="icon-btn" data-action="close-image" aria-label="关闭图片">${icon('x', 21)}</button></div></header>
+      <div class="image-viewer"><img src="${esc(openImageUrl)}" alt="${esc(name)}"></div>`;
+    if (!imageDialog.open) imageDialog.showModal();
   }
 
   function toast(message, type = 'success', link = null) {
@@ -615,8 +790,8 @@
     toast(error?.message || '暂时无法完成，请稍后重试。', 'error');
   }
 
-  async function save(change) {
-    state.data = await WorkspaceStore.change(change);
+  async function save(change, files) {
+    state.data = await WorkspaceStore.change(change, files);
   }
 
   function showDialog(type, title, content, options = {}) {
@@ -624,6 +799,7 @@
     dialog.className = `dialog ${options.style || ''}`;
     dialog.innerHTML = `<header class="dialog-head"><h2 id="dialog-title">${title}</h2><button type="button" class="icon-btn" data-action="close-dialog" aria-label="关闭弹窗">${icon('x', 21)}</button></header><div class="dialog-body">${content}</div>`;
     if (!dialog.open) dialog.showModal();
+    watchImagePreviews(dialog);
     if (options.focus) $(options.focus, dialog)?.focus();
   }
 
@@ -632,8 +808,8 @@
   }
 
   function showCapture(text = '', origin = null, sourceIds = []) {
-    state.capture = { text, origin, sourceIds, auto: true };
-    showDialog('capture', origin ? '沉淀为新想法' : '记录新想法', `<div class="capture-modal-top"><p>${origin ? '留下这一轮的新问题或判断，继续积累到想法资产。' : '记录一个疑问、判断或直觉。'}</p>${autoToggle('capture')}</div>${captureForm('capture')}`, { focus: '#capture-text' });
+    state.capture = { ...captureState(), text, origin, sourceIds };
+    showDialog('capture', origin ? '沉淀为新想法' : '记录新想法', `<div class="capture-modal-top"><p>${origin ? '留下这一轮的新问题或判断，继续积累到想法资产。' : '支持文字笔记和聊天截图。'}</p>${autoToggle('capture')}</div>${captureForm('capture')}`, { focus: '#capture-text' });
   }
 
   function showSource(source) {
@@ -651,12 +827,12 @@
   }
 
   function searchResults(query) {
-    const ideas = updated(state.data.ideas).filter(idea => includesQuery(query, idea.title, idea.text, idea.tags)).slice(0, query ? 6 : 3);
+    const ideas = updated(state.data.ideas).filter(idea => ideaMatches(query, idea)).slice(0, query ? 6 : 3);
     const sources = updated(state.data.sources).filter(source => includesQuery(query, source.title, source.notes, source.url)).slice(0, query ? 5 : 2);
     const products = updated(state.data.products).map(product => ({ product, version: newer(product.versions).find(version => includesQuery(query, version.title, version.summary, version.sections.map(section => section.text))) })).filter(entry => entry.version).slice(0, query ? 5 : 2);
     const result = (title, body, symbol, color, action) => `${action}<span class="icon-tile small ${color}">${icon(symbol, 17)}</span><span><strong>${esc(title)}</strong><small>${esc(truncate(body, 115))}</small></span>${icon('chevron', 15)}</a>`;
     const group = (label, rows) => rows.length ? `<section><h3>${label}</h3>${rows.join('')}</section>` : '';
-    return group('想法', ideas.map(idea => result(idea.title, idea.text, 'bulb', 'green', `<a class="search-result" href="#ideas/${esc(idea.id)}">`)))
+    return group('想法', ideas.map(idea => result(idea.title, ideaText(idea) || (idea.images || []).map(image => image.name).join('、'), 'bulb', 'green', `<a class="search-result" href="#ideas/${esc(idea.id)}">`)))
       + group('资料', sources.map(source => result(source.title, source.notes || source.kind, 'book', 'blue', `<a class="search-result" href="#sources" data-action="search-source" data-id="${esc(source.id)}">`)))
       + group('产物', products.map(({ product, version }) => result(version.title, version.summary, 'layers', 'purple', `<a class="search-result" href="#archive/${esc(product.id)}/${esc(version.id)}">`)))
       || '<p class="picker-empty">没有符合条件的内容。</p>';
@@ -795,24 +971,31 @@
     const model = state[scope];
     const values = new FormData(form);
     const text = String(values.get('text') ?? '').slice(0, 12000);
-    if (!text.trim()) throw new Error('先写下想法原文。');
+    const draft = model.attachments;
+    if (draft.reading) throw new Error('图片正在读取，请稍候。');
+    const images = [...draft.items];
+    if (!text.trim() && !images.length) throw new Error('写下想法或添加一张图片。');
     const explicitSources = values.getAll(`${scope}-source`);
     const now = new Date().toISOString();
     const auto = model.auto;
-    const useAI = auto && state.connected;
+    const useAI = auto && state.connected && Boolean(text.trim());
     let entry;
     let sources;
     await save(data => {
       sources = data.sources;
-      const info = auto ? Research.organize(text, sources) : { title: Research.titleFrom(text), kind: '观察', tags: [], sourceIds: [] };
+      const info = auto && text.trim() ? Research.organize(text, sources)
+        : { title: Research.titleFrom(text) || '截图笔记', kind: '观察', tags: auto && images.length ? ['截图'] : [], sourceIds: [] };
       entry = {
         id: id(), text, ...info, sourceIds: unique([...explicitSources, ...info.sourceIds]).filter(key => sources.some(source => source.id === key)),
-        method: auto ? 'local' : 'manual', createdAt: now, updatedAt: now, ...(model.origin ? { origin: model.origin } : {}),
+        method: auto ? 'local' : 'manual', createdAt: now, updatedAt: now,
+        ...(images.length ? { images } : {}), ...(model.origin ? { origin: model.origin } : {}),
       };
       data.ideas.push(entry);
-    });
-    if (model.text === text || scope === 'capture') state[scope] = { ...captureState(), auto };
-    if (scope === 'capture' && state.modal?.type === 'capture') dialog.close();
+    }, draft.files);
+    if (state[scope] === model) {
+      state[scope] = { ...captureState(), auto, text: model.text === text ? '' : model.text };
+      if (scope === 'capture' && state.modal?.type === 'capture') dialog.close();
+    }
     if (['overview', 'ideas', 'lab'].includes(state.route[0]) && !state.route[1]) {
       render();
       if (scope === 'quick') $('#quick-text')?.focus({ preventScroll: true });
@@ -825,35 +1008,78 @@
     const values = new FormData(form);
     const title = clean(values.get('title'), 100);
     const text = String(values.get('text') ?? '').slice(0, 12000);
-    if (!title || !text.trim()) throw new Error('请填写标题和原文。');
+    const imageText = String(values.get('imageText') ?? '').slice(0, 20000);
+    const draft = imageDraftFor(form);
+    if (draft.reading) throw new Error('图片正在读取，请稍候。');
+    const originalOrder = attachmentOrder(draft.original);
+    const imagesChanged = originalOrder !== attachmentOrder(draft.items);
     const tags = unique(String(values.get('tags')).split(/[,，、\n]+/).map(tag => clean(tag, 18)).filter(Boolean)).slice(0, 8);
     await save(data => {
       const idea = data.ideas.find(entry => entry.id === form.dataset.id);
       if (!idea) throw new Error('这条想法已被移除。');
+      if (imagesChanged && originalOrder !== attachmentOrder(idea.images)) throw new Error('这条想法的图片已在另一页面修改，请刷新后再试。');
+      const images = imagesChanged ? draft.items : idea.images || [];
+      if (!title || (!text.trim() && !imageText.trim() && !images.length)) throw new Error('请填写标题，并保留文字或图片。');
       const kind = Research.ideaKinds.includes(values.get('kind')) ? values.get('kind') : idea.kind;
       const sourceIds = values.getAll('sources').filter(key => data.sources.some(source => source.id === key));
-      Object.assign(idea, { title, text, kind, tags, sourceIds, method: 'manual', example: false, updatedAt: new Date().toISOString() });
-    });
+      Object.assign(idea, { title, text, imageText, images, kind, tags, sourceIds, method: 'manual', example: false, updatedAt: new Date().toISOString() });
+    }, draft.files);
     if (form.isConnected) render();
     toast('想法已更新。');
   }
 
   async function organizeEditor(control) {
     const form = control.closest('form');
-    const text = clean(form.elements.text.value, 12000);
-    if (!text) throw new Error('先写下想法原文。');
+    const note = () => clean(ideaText({ text: form.elements.text.value, imageText: form.elements.imageText.value }), 20000);
+    const text = note();
+    if (!text) throw new Error('请先补充文字笔记或图片文字。');
     const sources = state.data.sources;
     let info = Research.organize(text, sources);
     if (state.connected) {
       try { info = await assistIdea(text, sources); } catch { toast('AI 整理未完成，已使用本地结果。', 'error'); }
     }
-    if (!form.isConnected || clean(form.elements.text.value, 12000) !== text) return;
+    if (!form.isConnected || note() !== text) return;
     form.elements.title.value = info.title;
     form.elements.kind.value = info.kind;
     form.elements.tags.value = info.tags.join('，');
     form.dataset.dirty = 'true';
     for (const check of all('[name="sources"]', form)) if (info.sourceIds.includes(check.value)) check.checked = true;
     toast('整理完成，可以调整后保存。');
+  }
+
+  async function transcribeImages(control) {
+    const form = control.closest(imageForm);
+    const draft = imageDraftFor(form);
+    if (!state.connected || draft.reading || !draft.items.length) return;
+    const config = state.provider;
+    const key = state.key;
+    const images = [...draft.items];
+    const blobs = await attachmentFiles(images, draft);
+    const groups = [];
+    let bytes = 0;
+    for (const blob of blobs) {
+      if (!groups.length || bytes + blob.size > ImageNotes.maxBytes) {
+        groups.push([]);
+        bytes = 0;
+      }
+      groups.at(-1).push(blob);
+      bytes += blob.size;
+    }
+    const sections = [];
+    for (const group of groups) {
+      const encoded = await Promise.all(group.map(ImageNotes.encode));
+      const result = await apiRequest('transcribe', { images: encoded }, config, key);
+      if (!form.isConnected) return;
+      const text = clean(result?.text, 20000);
+      if (text) sections.push(text);
+    }
+    if (attachmentOrder(draft.items) !== attachmentOrder(images)) throw new Error('图片已更改，请重新提取文字。');
+    if (!sections.length) throw new Error('模型未能识别到文字。');
+    const field = form.elements.imageText;
+    const transcript = sections.join('\n\n');
+    if (!field.value.includes(transcript)) field.value = [field.value, transcript].filter(Boolean).join('\n\n').slice(0, 20000);
+    form.dataset.dirty = 'true';
+    toast('图片文字已填入，保存更改后可以搜索。');
   }
 
   async function submitSource(form) {
@@ -912,7 +1138,9 @@
     if (state.connected) {
       const max = Math.max(100, Math.min(8500, Math.floor(56000 / context.ideas.length)));
       const payload = {
-        context: { ...context, ideas: context.ideas.map(idea => ({ ...idea, text: clean(idea.text, max) })), sources: compactSources(context.sources, 48000) },
+        context: { ...context, ideas: context.ideas.map(idea => ({
+          id: idea.id, title: idea.title, kind: idea.kind, tags: idea.tags, sourceIds: idea.sourceIds, text: clean(ideaText(idea), max),
+        })), sources: compactSources(context.sources, 48000) },
         previous: previous && { number: previous.number, title: previous.title, summary: previous.summary, sections: previous.sections, review: previous.review },
       };
       try {
@@ -1029,7 +1257,11 @@
       version.summary, ...version.sections.map(section => `## ${section.title}\n\n${section.text}`),
       context.direction && `## 研究方向\n\n${context.direction}`,
       context.revision && `## 本轮调整\n\n${context.revision}`,
-      `## 关联想法\n\n${context.ideas.map(idea => `- **${idea.title}** — ${idea.text}`).join('\n')}`,
+      `## 关联想法\n\n${context.ideas.map(idea => {
+        const note = ideaText(idea);
+        const images = idea.images?.map(image => image.name).join('、');
+        return `- **${idea.title}**${note ? ` — ${note}` : ''}${images ? `\n  附图：${images}` : ''}`;
+      }).join('\n')}`,
       context.sources.length && `## 关联资料\n\n${context.sources.map(source => `- ${source.title}${source.url ? ` (${source.url})` : ''}${source.notes ? ` — ${source.notes}` : ''}`).join('\n')}`,
       review && `## 版本评分\n\n${Research.dimensions.map(dimension => `- ${dimension.label} ${review.scores[dimension.id]} / 5`).join('\n')}\n\n${review.notes}`,
     ].filter(Boolean).join('\n\n');
@@ -1041,12 +1273,29 @@
     showCapture(`${version.title}\n\n${version.summary}`, { productId: product.id, versionId: version.id, title: version.title }, version.context.sources.map(source => source.id).filter(key => byId('sources', key)));
   }
 
+  async function exportBackup() {
+    const { data, files } = await WorkspaceStore.readImages();
+    const imageFiles = Object.create(null);
+    for (const key of Research.imageIds(data)) {
+      const blob = files.get(key);
+      if (!blob) throw new Error('备份所需的图片缺失，请刷新后重试。');
+      imageFiles[key] = await ImageNotes.encode(blob);
+    }
+    const backup = files.size ? { ...data, imageFiles } : data;
+    download(`思屿备份-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(backup, null, 2), 'application/json');
+  }
+
   async function importBackup(file) {
     if (!file) return;
     let incoming;
-    try { incoming = Research.backupData(JSON.parse(await file.text())); } catch { throw new Error('无法读取这个备份。请选择由思屿导出的 JSON 文件。'); }
-    confirm('恢复工作区', `备份包含 ${incoming.ideas.length} 条想法、${incoming.sources.length} 份资料和 ${incoming.products.length} 份产物。恢复会替换此浏览器里的工作区数据。`, async () => {
-      await save(() => incoming);
+    const files = new Map();
+    try {
+      const backup = JSON.parse(await file.text());
+      incoming = Research.backupData(backup);
+      for (const key of Research.imageIds(incoming)) files.set(key, await ImageNotes.decode(backup.imageFiles?.[key]));
+    } catch { throw new Error('无法读取这个备份。请选择包含完整图片的思屿 JSON 备份。'); }
+    confirm('恢复工作区', `备份包含 ${incoming.ideas.length} 条想法、${incoming.sources.length} 份资料和 ${incoming.products.length} 份产物${files.size ? `，附有 ${files.size} 张图片` : ''}。恢复会替换此浏览器里的工作区数据。`, async () => {
+      await save(() => incoming, files);
       state.ideaFilter = { q: '', kind: '', tag: '' };
       state.sourceFilter = { q: '', kind: '' };
       state.archiveFilter = { q: '', status: '' };
@@ -1122,7 +1371,8 @@
     finally {
       if (control?.isConnected) {
         delete control.dataset.busy;
-        control.disabled = false;
+        const draft = imageDraftFor(form);
+        control.disabled = Boolean(draft?.reading || (control.dataset.action === 'transcribe-images' && !draft?.items.length));
         control.innerHTML = contents;
         if (control.id === 'lab-generate') updateLabSelection();
       }
@@ -1159,6 +1409,16 @@
     'edit-source': control => { const source = byId('sources', control.dataset.id); if (source) showSource(source); },
     'search-source': control => openSearchSource(control.dataset.id),
     'pick-text-file': () => $('#source-file')?.click(),
+    'pick-images': control => $('[data-image-input]', control.closest(imageForm)).click(),
+    'preview-image': control => { void previewImage(control).catch(fail); },
+    'remove-image': removeImage,
+    'transcribe-images': control => whileBusy(control, '正在识图…', () => transcribeImages(control)),
+    'zoom-image': control => {
+      const expanded = $('.image-viewer', imageDialog).classList.toggle('full-size');
+      control.setAttribute('aria-pressed', expanded);
+      $('span', control).textContent = expanded ? '适合宽度' : '原尺寸';
+    },
+    'close-image': () => imageDialog.close(),
     'open-menu': () => changeMenu(true),
     'close-menu': () => changeMenu(false),
     'close-dialog': () => dialog.close(),
@@ -1186,7 +1446,7 @@
     },
     'download-version': control => exportVersion(control.dataset.version),
     reseed: control => reseed(control.dataset.version),
-    'download-backup': () => download(`思屿备份-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(state.data, null, 2), 'application/json'),
+    'download-backup': control => whileBusy(control, '正在导出…', exportBackup),
     'upload-backup': () => $('#backup-input').click(),
     'remove-samples': removeSamples,
     disconnect,
@@ -1236,6 +1496,48 @@
     void whileBusy(event.submitter || $('button[type="submit"]', form), info[0], () => info[1](form));
   });
 
+  document.addEventListener('paste', event => {
+    if (!state.data || imageDialog.open || !event.clipboardData) return;
+    const source = event.clipboardData;
+    const images = Array.from(source.files).filter(file => file.type.startsWith('image/'));
+    if (!images.length) {
+      for (const item of source.items) {
+        if (item.kind !== 'file' || !item.type.startsWith('image/')) continue;
+        const file = item.getAsFile();
+        if (file) images.push(file);
+      }
+    }
+    if (!images.length) return;
+    const form = dialog.open ? $(imageForm, dialog) : event.target.closest?.(imageForm) || $(imageForm, main);
+    if (form) {
+      event.preventDefault();
+      void addImages(form, images, true).catch(fail);
+    }
+  });
+
+  document.addEventListener('dragover', event => {
+    const zone = event.target.closest('.image-form');
+    if (!zone || !event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    zone.classList.add('image-dragging');
+  });
+
+  document.addEventListener('dragleave', event => {
+    const zone = event.target.closest('.image-form');
+    if (zone && !zone.contains(event.relatedTarget)) zone.classList.remove('image-dragging');
+  });
+
+  document.addEventListener('drop', event => {
+    const zone = event.target.closest('.image-form');
+    if (!zone) return;
+    zone.classList.remove('image-dragging');
+    const files = Array.from(event.dataTransfer?.files || []);
+    if (!files.length) return;
+    event.preventDefault();
+    void addImages(zone.closest(imageForm), files).catch(fail);
+  });
+
   document.addEventListener('input', event => {
     const target = event.target;
     if (target.form?.dataset.form === 'edit-idea') target.form.dataset.dirty = 'true';
@@ -1252,6 +1554,11 @@
   document.addEventListener('change', async event => {
     const target = event.target;
     if (target.form?.dataset.form === 'edit-idea') target.form.dataset.dirty = 'true';
+    if (target.hasAttribute('data-image-input')) {
+      const files = Array.from(target.files);
+      target.value = '';
+      try { await addImages(target.form, files); } catch (error) { fail(error); }
+    }
     if (target.dataset.filter && target.tagName === 'SELECT') setFilter(target.dataset.filter, target.value);
     if (target.dataset.auto) state[target.dataset.auto].auto = target.checked;
     if (target.dataset.lab === 'kind') state.lab.kind = target.value;
@@ -1296,6 +1603,7 @@
   });
 
   document.addEventListener('keydown', event => {
+    if (imageDialog.open) return;
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && state.data) {
       if (dialog.open && state.modal?.type !== 'search') return;
       event.preventDefault();
@@ -1317,7 +1625,14 @@
     if (!dialog.open) {
       state.modal = null;
       dialog.replaceChildren();
+      watchImagePreviews(dialog);
     }
+  });
+  imageDialog.addEventListener('close', () => {
+    if (imageDialog.open) return;
+    URL.revokeObjectURL(openImageUrl);
+    openImageUrl = undefined;
+    imageDialog.replaceChildren();
   });
   window.addEventListener('resize', drawHero);
   window.addEventListener('hashchange', () => {
@@ -1339,7 +1654,8 @@
       }
       const useEnvironmentKey = state.health.hasServerKey && state.provider.base.replace(/\/+$/, '') === state.health.base.replace(/\/+$/, '');
       state.connected = Boolean(state.provider.enabled && (state.provider.keyless || useEnvironmentKey));
-      if (state.route[0] === 'settings') render();
+      const ideaEditor = $('[data-form="edit-idea"]');
+      if (state.route[0] === 'settings' || (state.connected && ideaEditor && !ideaEditor.dataset.dirty)) render();
       else if (state.connected) renderChrome();
     } catch { /* Static hosting retains local workflows. */ }
   }

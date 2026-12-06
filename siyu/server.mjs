@@ -14,6 +14,7 @@ const staticFiles = new Map([
   ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
   ['/research.js', ['research.js', 'text/javascript; charset=utf-8']],
   ['/examples.js', ['examples.js', 'text/javascript; charset=utf-8']],
+  ['/images.js', ['images.js', 'text/javascript; charset=utf-8']],
   ['/storage.js', ['storage.js', 'text/javascript; charset=utf-8']],
   ['/ai.js', ['ai.js', 'text/javascript; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
@@ -34,7 +35,7 @@ async function readJson(request) {
   const chunks = [];
   for await (const chunk of request) {
     length += chunk.length;
-    if (length > 1024 * 1024) throw error('本次选择的资料超出服务请求大小。', 413);
+    if (length > 15 * 1024 * 1024) throw error('本次选择的资料超出服务请求大小。', 413);
     chunks.push(chunk);
   }
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw error('请求中的 JSON 无效。'); }

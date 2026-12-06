@@ -2,6 +2,7 @@
   'use strict';
 
   const storageKey = 'siyu.workspace.1';
+  const imageKey = id => `image:${id}`;
   const broadcast = typeof BroadcastChannel === 'function' && location.protocol !== 'file:'
     ? new BroadcastChannel(storageKey) : null;
   let db;
@@ -11,33 +12,53 @@
       const request = indexedDB.open(storageKey, 1);
       request.onupgradeneeded = () => request.result.createObjectStore('workspace');
       request.onerror = () => reject(request.error);
-      request.onsuccess = () => resolve(request.result);
+      request.onsuccess = () => {
+        request.result.onversionchange = () => request.result.close();
+        resolve(request.result);
+      };
     });
   }
 
-  function transaction(change, broadcastChange) {
+  function transaction(change, broadcastChange, files = new Map()) {
     return new Promise((resolve, reject) => {
       const job = db.transaction('workspace', 'readwrite');
       const store = job.objectStore('workspace');
       const request = store.get('data');
       let updated;
       let error;
+      const abort = exception => {
+        error = exception;
+        job.abort();
+      };
       request.onsuccess = () => {
         try {
           const existing = request.result;
           updated = existing || exampleWorkspace();
-          if (change) updated = change(updated) || updated;
+          if (change) {
+            const before = Research.imageIds(updated);
+            updated = change(updated) || updated;
+            const after = Research.imageIds(updated);
+            for (const id of before) if (!after.has(id)) store.delete(imageKey(id));
+            for (const [id, blob] of files) if (after.has(id)) store.put(blob, imageKey(id));
+            for (const id of after) {
+              if (before.has(id) || files.has(id)) continue;
+              const lookup = store.getKey(imageKey(id));
+              lookup.onsuccess = () => {
+                if (lookup.result === undefined) abort(new Error('有图片已被移除。请重新打开记录后再试。'));
+              };
+            }
+          }
           if (!existing || change) store.put(updated, 'data');
         } catch (exception) {
-          error = exception;
-          job.abort();
+          abort(exception);
         }
       };
       job.oncomplete = () => {
         if (broadcastChange) broadcast?.postMessage('updated');
         resolve(updated);
       };
-      job.onabort = () => reject(error || job.error || new Error('无法写入工作区。'));
+      job.onabort = () => reject(job.error?.name === 'QuotaExceededError'
+        ? new Error('浏览器存储空间已满，无法保存。') : error || job.error || new Error('无法写入工作区。'));
     });
   }
 
@@ -69,8 +90,36 @@
     return transaction(null, false);
   }
 
-  async function change(update) {
-    return db ? transaction(update, true) : readLocal(update);
+  async function change(update, files) {
+    if (db) return transaction(update, true, files);
+    if (files?.size) throw new Error('此浏览器的图片存储不可用。请允许网站存储数据后刷新。');
+    return readLocal(update);
+  }
+
+  async function readImages(ids) {
+    if (!db) return { data: ids ? null : readLocal(), files: new Map() };
+    return new Promise((resolve, reject) => {
+      const job = db.transaction('workspace');
+      const store = job.objectStore('workspace');
+      const files = new Map();
+      let data;
+      function collect(keys) {
+        for (const id of keys) {
+          const request = store.get(imageKey(id));
+          request.onsuccess = () => { if (request.result) files.set(id, request.result); };
+        }
+      }
+      if (ids) collect(new Set(ids));
+      else {
+        const request = store.get('data');
+        request.onsuccess = () => {
+          data = request.result || exampleWorkspace();
+          collect(Research.imageIds(data));
+        };
+      }
+      job.oncomplete = () => resolve({ data, files });
+      job.onabort = () => reject(job.error || new Error('无法读取图片。'));
+    });
   }
 
   function watch(callback) {
@@ -82,5 +131,5 @@
     });
   }
 
-  globalThis.WorkspaceStore = { open, change, watch };
+  globalThis.WorkspaceStore = { open, change, readImages, watch };
 })();
