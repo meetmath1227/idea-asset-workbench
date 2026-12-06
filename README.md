@@ -6,6 +6,9 @@
 
 打开 GitHub Pages 链接即可，无需后端、无需登录。
 
+- [思想资产 · 递归演化工作台](https://meetmath1227.github.io/idea-asset-workbench/)
+- [思屿 · 研究工作台](https://meetmath1227.github.io/idea-asset-workbench/siyu/)
+
 ## 核心功能
 
 - **双视图**：思想资产（采集/浏览）+ 演化产物（登记/评分/迭代）
