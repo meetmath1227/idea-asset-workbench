@@ -58,12 +58,20 @@
     return [idea.text, idea.imageText].filter(part => part?.trim()).join('\n\n');
   }
 
-  function imageIds(data) {
-    const ids = new Set();
-    const collect = idea => { for (const image of idea.images || []) ids.add(image.id); };
+  function attachmentKeys(data) {
+    const keys = new Set();
+    const collect = item => {
+      for (const image of item.images || []) keys.add(`image:${image.id}`);
+      for (const file of item.files || []) keys.add(`file:${file.id}`);
+    };
     data.ideas.forEach(collect);
-    for (const product of data.products) for (const version of product.versions) version.context.ideas.forEach(collect);
-    return ids;
+    data.sources.forEach(collect);
+    for (const product of data.products) for (const version of product.versions) {
+      collect(version);
+      version.context.ideas.forEach(collect);
+      version.context.sources.forEach(collect);
+    }
+    return keys;
   }
 
   function classify(value) {
@@ -80,7 +88,7 @@
     const tags = themes.filter(([, test]) => test.test(text)).map(([label]) => label);
     const ranked = sources.map(source => {
       const title = source.title.toLowerCase();
-      const notes = source.notes.toLowerCase();
+      const notes = [source.notes, ...(source.files || []).map(file => file.path)].join(' ').toLowerCase();
       const matches = cueWords.filter(word => title.includes(word) || notes.includes(word));
       const score = matches.reduce((total, word) => total + (title.includes(word) ? 3 : 1) + (word.length > 2 ? 1 : 0), 0);
       return { id: source.id, score, matches };
@@ -129,13 +137,13 @@
   }
 
   function ideaSnapshot(idea) {
-    const { id, title, text, kind, tags, sourceIds, images, imageText } = idea;
-    return { id, title, text, kind, tags, sourceIds, ...(images?.length ? { images } : {}), ...(imageText ? { imageText } : {}) };
+    const { id, title, text, kind, tags, sourceIds, images, imageText, files } = idea;
+    return { id, title, text, kind, tags, sourceIds, ...(images?.length ? { images } : {}), ...(imageText ? { imageText } : {}), ...(files?.length ? { files } : {}) };
   }
 
   function sourceSnapshot(source) {
-    const { id, title, kind, url, notes } = source;
-    return { id, title, kind, url, notes };
+    const { id, title, kind, url, notes, files } = source;
+    return { id, title, kind, url, notes, ...(files?.length ? { files } : {}) };
   }
 
   function contextFor(data, { ideaIds, sourceIds, includeLinked, kind, direction }, previous) {
@@ -178,7 +186,7 @@
     const related = new Map();
     for (const idea of ideas) for (const tag of idea.tags) related.set(tag, (related.get(tag) || 0) + 1);
     const subjects = [...related].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([tag]) => tag);
-    const mainIdea = truncate(ideas[0].title, 32).replace(/[?？。]$/u, '');
+    const mainIdea = truncate(ideas[0]?.title || previous?.title, 32).replace(/[?？。]$/u, '');
     const title = previous?.title || (direction
       ? truncate(direction.replace(/[。！]$/u, ''), 42)
       : `${mainIdea}${kind === '研究构想' ? '的研究路径' : ` · ${kind}`}`);
@@ -187,17 +195,17 @@
 
     const ideaTrace = ideas.map((idea, index) => {
       const content = truncate(ideaText(idea), 260);
-      return `${index + 1}. ${idea.title}（${idea.kind}）\n${content || '查看来源快照中的截图，并摘出支持这一想法的原句。'}`;
-    }).join('\n\n');
+      return `${index + 1}. ${idea.title}（${idea.kind}）\n${content || '查看来源快照中的原件，并摘出支持这一想法的原句。'}`;
+    }).join('\n\n') || `基于上一版《${previous?.title || '研究产物'}》及其原件，检查可以继续验证的结论。`;
     const evidence = sources.length
       ? sources.map(source => `· ${source.title}：${source.notes ? truncate(source.notes, 230) : '已有资料入口，待摘录与当前问题直接相关的段落。'}`).join('\n')
       : '先为主要主张找一份可以复查的材料，并记录出处和原句。将目前的每个判断标为待核验。';
     const plan = workPlans[kind];
-    const firstNote = truncate(ideaText(ideas[0]), 135);
+    const firstNote = truncate(ideas[0] ? ideaText(ideas[0]) : previous?.summary || previous?.sections[0]?.text, 135);
     const question = ideas.length > 1
       ? `将「${truncate(ideas[0].title, 40)}」与「${truncate(ideas[1].title, 40)}」列为两个解释线索。选出两者都能描述的一组案例，分别写下它们的前提和对同一结果的预测，再找出预测分歧。`
       : firstNote ? `从「${firstNote}」提取一个关键条件。分别描述条件满足和条件不满足时的预期结果，给出一种能够区分两种情形的观察。`
-        : '从所附截图里摘出一条可核查的主张，记录它出现的上下文，再写下一个可以区分不同解释的问题。';
+        : '从所附原件摘出一条可核查的主张，记录它出现的上下文，再写下一个可以区分不同解释的问题。';
     const sections = [
       { title: '研究问题', text: `${direction ? `本轮聚焦：${direction}\n\n` : ''}${question}` },
       { title: '想法线索', text: ideaTrace },
@@ -257,15 +265,20 @@
     const validImages = list => list == null || (validList(list, value => value && validId(value.id)
       && typeof value.name === 'string' && value.name.length > 0 && value.name.length <= 120)
       && list.length <= imageLimit && noRepeatedId(list));
+    const validFiles = list => list == null || (validList(list, value => value && validId(value.id)
+      && typeof value.path === 'string' && value.path.length > 0 && value.path.length <= 650 && AssetFiles.safePath(value.path) === value.path
+      && typeof value.type === 'string' && AssetFiles.mediaType(value.type) === value.type
+      && Number.isInteger(value.size) && value.size >= 0 && value.size <= AssetFiles.maxFile)
+      && list.length <= AssetFiles.maxCount && list.reduce((sum, file) => sum + file.size, 0) <= AssetFiles.maxTotal && noRepeatedId(list));
     const validIdea = value => item(value) && ideaKinds.includes(value.kind) && typeof value.text === 'string'
-      && validList(value.tags, tag => typeof tag === 'string') && validList(value.sourceIds, validId) && validImages(value.images)
+      && validList(value.tags, tag => typeof tag === 'string') && validList(value.sourceIds, validId) && validImages(value.images) && validFiles(value.files)
       && (value.imageText == null || typeof value.imageText === 'string' && value.imageText.length <= 20000);
     const validSource = value => item(value) && sourceKinds.includes(value.kind)
-      && typeof value.notes === 'string' && typeof value.url === 'string' && (!value.url || url(value.url));
+      && typeof value.notes === 'string' && typeof value.url === 'string' && (!value.url || url(value.url)) && validFiles(value.files);
     const validVersion = value => item(value) && Number.isInteger(value.number) && value.number > 0
       && (!value.parentId || validId(value.parentId)) && validDate(value.date) && typeof value.summary === 'string'
       && validList(value.sections, section => section && validTitle(section.title) && typeof section.text === 'string')
-      && value.context && value.context.ideas?.length && validList(value.context.ideas, validIdea)
+      && value.context && validList(value.context.ideas, validIdea) && validFiles(value.files)
       && validList(value.context.sources, validSource) && typeof value.context.direction === 'string'
       && (value.context.revision == null || typeof value.context.revision === 'string')
       && productKinds.includes(value.context.kind)
@@ -278,11 +291,22 @@
       && validDate(value.createdAt) && validDate(value.updatedAt) && Boolean(value.versions?.length)
       && validList(value.versions, validVersion) && noRepeatedId(value.versions)));
     for (const list of [data.ideas, data.sources, data.products]) safeInfo(noRepeatedId(list));
-    return { schema: 1, ideas: data.ideas, sources: data.sources, products: data.products };
+    const folders = data.folders ?? [];
+    safeInfo(validList(folders, folder => item(folder) && (!folder.parentId || validId(folder.parentId))) && noRepeatedId(folders));
+    const folderMap = new Map(folders.map(folder => [folder.id, folder]));
+    for (const folder of folders) {
+      const seen = new Set([folder.id]);
+      for (let parent = folder.parentId; parent; parent = folderMap.get(parent).parentId) {
+        safeInfo(folderMap.has(parent) && !seen.has(parent));
+        seen.add(parent);
+      }
+    }
+    for (const list of [data.ideas, data.sources, data.products]) safeInfo(list.every(entry => !entry.folderId || folderMap.has(entry.folderId)));
+    return { schema: 1, ideas: data.ideas, sources: data.sources, products: data.products, folders };
   }
 
   globalThis.Research = {
-    ideaKinds, sourceKinds, productKinds, dimensions, imageLimit, clean, unique, truncate, titleFrom, ideaText, imageIds,
+    ideaKinds, sourceKinds, productKinds, dimensions, imageLimit, clean, unique, truncate, titleFrom, ideaText, attachmentKeys,
     organize, relatedIdeas, normalizeOrganization, normalizeDraft, contextFor, localDraft, average, url, backupData,
   };
 })();

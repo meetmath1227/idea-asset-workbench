@@ -35,16 +35,16 @@
           const existing = request.result;
           updated = existing || exampleWorkspace();
           if (change) {
-            const before = Research.imageIds(updated);
+            const before = Research.attachmentKeys(updated);
             updated = change(updated) || updated;
-            const after = Research.imageIds(updated);
-            for (const id of before) if (!after.has(id)) store.delete(imageKey(id));
-            for (const [id, blob] of files) if (after.has(id)) store.put(blob, imageKey(id));
-            for (const id of after) {
-              if (before.has(id) || files.has(id)) continue;
-              const lookup = store.getKey(imageKey(id));
+            const after = Research.attachmentKeys(updated);
+            for (const key of before) if (!after.has(key)) store.delete(key);
+            for (const [key, blob] of files) if (after.has(key)) store.put(blob, key);
+            for (const key of after) {
+              if (before.has(key) || files.has(key)) continue;
+              const lookup = store.getKey(key);
               lookup.onsuccess = () => {
-                if (lookup.result === undefined) abort(new Error('有图片已被移除。请重新打开记录后再试。'));
+                if (lookup.result === undefined) abort(new Error('有附件已被移除。请重新打开记录后再试。'));
               };
             }
           }
@@ -92,34 +92,39 @@
 
   async function change(update, files) {
     if (db) return transaction(update, true, files);
-    if (files?.size) throw new Error('此浏览器的图片存储不可用。请允许网站存储数据后刷新。');
+    if (files?.size) throw new Error('此浏览器的附件存储不可用。请允许网站存储数据后刷新。');
     return readLocal(update);
   }
 
-  async function readImages(ids) {
-    if (!db) return { data: ids ? null : readLocal(), files: new Map() };
+  async function readAttachments(keys) {
+    if (!db) return { data: keys ? null : readLocal(), files: new Map() };
     return new Promise((resolve, reject) => {
       const job = db.transaction('workspace');
       const store = job.objectStore('workspace');
       const files = new Map();
       let data;
-      function collect(keys) {
-        for (const id of keys) {
-          const request = store.get(imageKey(id));
-          request.onsuccess = () => { if (request.result) files.set(id, request.result); };
+      function collect(ids) {
+        for (const key of ids) {
+          const request = store.get(key);
+          request.onsuccess = () => { if (request.result) files.set(key, request.result); };
         }
       }
-      if (ids) collect(new Set(ids));
+      if (keys) collect(new Set(keys));
       else {
         const request = store.get('data');
         request.onsuccess = () => {
           data = request.result || exampleWorkspace();
-          collect(Research.imageIds(data));
+          collect(Research.attachmentKeys(data));
         };
       }
       job.oncomplete = () => resolve({ data, files });
-      job.onabort = () => reject(job.error || new Error('无法读取图片。'));
+      job.onabort = () => reject(job.error || new Error('无法读取附件。'));
     });
+  }
+
+  async function readImages(ids) {
+    const { files } = await readAttachments(ids.map(imageKey));
+    return { files: new Map([...files].map(([key, blob]) => [key.slice(6), blob])) };
   }
 
   function watch(callback) {
@@ -131,5 +136,5 @@
     });
   }
 
-  globalThis.WorkspaceStore = { open, change, readImages, watch };
+  globalThis.WorkspaceStore = { open, change, readAttachments, readImages, watch };
 })();

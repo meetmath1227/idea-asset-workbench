@@ -13,6 +13,7 @@
     grid: '<rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/>',
     bulb: '<path d="M9 18h6m-5 4h4M8 14.8a6 6 0 1 1 8 0c-.8.7-1 1.1-1 1.8H9c0-.7-.2-1.1-1-1.8Z"/>',
     book: '<path d="M12 6.5C9.1 4 6 4 2.5 4.5v14c3.5-.5 6.6-.5 9.5 2 2.9-2.5 6-2.5 9.5-2v-14c-3.5-.5-6.6-.5-9.5 2Zm0 0v14"/>',
+    folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
     flask: '<path d="M10 3h4m-3 0v6l-5.8 8.3A2.3 2.3 0 0 0 7 21h10a2.3 2.3 0 0 0 1.8-3.7L13 9V3M7.5 14.5h9"/><path d="M10 17.5h.01m4.4 1h.01"/>',
     history: '<path d="M3 12a9 9 0 1 1 2.6 6.4M3 12V5m0 7h7m2-5v5l3 2"/>',
     settings: '<path d="m9.2 3-.6 2.3-2.1 1.2-2.2-.6-2 3.4L4 11v2l-1.7 1.7 2 3.4 2.2-.6 2.1 1.2.6 2.3h4.1l.6-2.3 2.1-1.2 2.2.6 2-3.4-1.7-1.7v-2l1.7-1.7-2-3.4-2.2.6-2.1-1.2-.6-2.3z"/><circle cx="11.25" cy="12" r="3"/>',
@@ -65,6 +66,7 @@
     { route: 'overview', label: '总览', icon: 'grid' },
     { route: 'ideas', label: '想法资产', icon: 'bulb' },
     { route: 'sources', label: '研究资料', icon: 'book' },
+    { route: 'folders', label: '研究文件夹', icon: 'folder' },
     { route: 'lab', label: '重组实验室', icon: 'flask' },
     { route: 'archive', label: '迭代档案', icon: 'history' },
   ];
@@ -82,7 +84,8 @@
   const newImageDraft = (items = []) => ({ items: [...items], original: items, files: new Map(), reading: false, error: '' });
   const attachmentOrder = items => (items || []).map(image => image.id).join(',');
   const editorImages = new WeakMap();
-  const captureState = () => ({ text: '', sourceIds: [], auto: true, origin: null, attachments: newImageDraft() });
+  const editFiles = new WeakMap();
+  const captureState = () => ({ text: '', sourceIds: [], auto: true, origin: null, folderId: '', attachments: newImageDraft(), documents: newImageDraft() });
   const state = {
     data: null,
     route: ['overview'],
@@ -132,7 +135,7 @@
       </div>`;
     $('#topbar').innerHTML = `
       <button class="icon-btn mobile-menu" type="button" data-action="open-menu" aria-label="打开菜单" aria-expanded="${state.menu}">${icon('menu')}</button>
-      <div class="breadcrumbs"><span>工作空间</span>${icon('chevron', 13)}<a href="#${page}">${pageInfo[page].label}</a>${item ? `${icon('chevron', 13)}<span class="crumb-detail">${page === 'archive' ? '产物详情' : '想法详情'}</span>` : ''}</div>
+      <div class="breadcrumbs"><span>工作空间</span>${icon('chevron', 13)}<a href="#${page}">${pageInfo[page].label}</a>${item ? `${icon('chevron', 13)}<span class="crumb-detail">${page === 'archive' ? '产物详情' : page === 'folders' ? '文件夹详情' : '想法详情'}</span>` : ''}</div>
       <div class="topbar-actions">
         <button class="search-trigger" type="button" data-action="search" aria-label="全局搜索">${icon('search', 18)}<span>搜索想法、资料或产物</span><kbd>Ctrl K</kbd></button>
         <a class="engine-status${state.connected ? ' connected' : ''}" href="#settings" title="查看 AI 连接设置"><span class="status-dot"></span><span>${state.connected ? 'AI 已连接' : '本地模式'}</span></a>
@@ -183,18 +186,54 @@
       <p class="image-status" data-image-status role="status" ${draft.reading || draft.error ? '' : 'hidden'}>${draft.reading ? '正在读取图片…' : esc(draft.error)}</p>`;
   }
 
+  function fileRows(files, editable = false) {
+    return (files || []).map(file => `<div class="file-row">
+      <button type="button" class="file-entry" data-action="preview-file" data-id="${esc(file.id)}" data-path="${esc(file.path)}" data-size="${file.size}">
+        ${icon('file', 16)}<span><strong>${esc(AssetFiles.fileName(file.path))}</strong>${file.path.includes('/') ? `<small>${esc(file.path)}</small>` : ''}</span><small>${AssetFiles.sizeLabel(file.size)}</small>
+      </button>${editable ? `<button type="button" class="icon-btn" data-action="remove-file" data-id="${esc(file.id)}" aria-label="移除${esc(AssetFiles.fileName(file.path))}">${icon('x', 16)}</button>` : ''}</div>`).join('');
+  }
+
+  function fileEditor(items = [], compact = false) {
+    return `<div class="file-editor" data-file-editor data-original-files="${esc(JSON.stringify(items))}">
+      ${compact ? '' : `<div class="image-toolbar"><h3>原件</h3><div class="panel-actions">${button('pick-files', '添加文件', 'plus', 'secondary compact')}${button('pick-directory', '选择文件夹', 'folder', 'secondary compact')}</div></div>`}
+      <input type="file" data-document-input multiple hidden>
+      <input type="file" data-directory-input webkitdirectory multiple hidden>
+      <div class="file-list" data-file-list ${items.length ? '' : 'hidden'}>${fileRows(items, true)}</div>
+      <p class="file-status" data-file-status role="status" hidden></p>
+    </div>`;
+  }
+
+  function folderOptions(value, exclude) {
+    return `<option value="">未归类</option>` + Catalog.folders(state.data).filter(folder =>
+      !exclude || !Catalog.trail(state.data, folder.id).some(part => part.id === exclude)).map(folder =>
+      `<option value="${esc(folder.id)}"${selected(value || '', folder.id)}>${esc(Catalog.trail(state.data, folder.id).map(part => part.title).join(' / '))}</option>`).join('');
+  }
+
+  function folderField(value, label = '研究文件夹') {
+    return `<label class="field"><span>${label}</span><select name="folderId">${folderOptions(value)}</select></label>`;
+  }
+
+  function fileActions(type, key) {
+    const attr = `data-type="${type}" data-id="${esc(key)}"`;
+    return button('asset-md', '导出文档', 'download', 'secondary compact', attr) + button('asset-zip', '打包 ZIP', 'layers', 'secondary compact', attr);
+  }
+
+  function filesFields(item) {
+    return (item.files || []).map(file => file.path);
+  }
+
   function cardIdea(idea) {
     const color = ideaColor[idea.kind] || 'green';
     const sourceCount = idea.sourceIds.filter(key => byId('sources', key)).length;
     const images = idea.images || [];
-    const note = ideaText(idea);
+    const note = ideaText(idea) || filesFields(idea).join('、');
     return `<a class="asset-card idea-card" href="#ideas/${esc(idea.id)}">
       <div class="asset-card-top"><span class="icon-tile ${color}">${icon(ideaIcon[idea.kind] || 'bulb', 18)}</span>${pill(idea.kind, color)}</div>
       <h3>${esc(idea.title)}</h3>${note || !images.length ? `<p class="card-excerpt">${esc(note)}</p>` : ''}
       ${images.length ? `<div class="card-image">${imagePreview(images[0])}<span>${icon('image', 13)}${images.length} 张图片</span></div>` : ''}
       <div class="tag-list">${idea.tags.slice(0, 4).map(tag => pill(tag)).join('')}</div>
       <div class="asset-meta"><span>${icon('clock', 14)}${shortDate(idea.createdAt)}</span>
-      <span>${icon('link', 14)}${sourceCount} 份资料</span></div>
+      <span>${idea.files?.length ? `${icon('file', 14)}${idea.files.length} 个文件 · ` : ''}${icon('link', 14)}${sourceCount} 份资料</span></div>
     </a>`;
   }
 
@@ -220,8 +259,9 @@
     return `<form class="capture-form image-form" data-form="${scope}" data-attachments>
       <label class="sr-only" for="${scope}-text">想法原文</label>
       <div class="capture-input"><textarea id="${scope}-text" data-capture="${scope}" name="text" rows="3" maxlength="12000" placeholder="写下想法，或直接粘贴截图……">${textareaValue(model.text)}</textarea><span class="character-count" data-count="${scope}">${model.text.length} / 12000</span></div>
-      ${imageEditor(model.attachments)}
-      <div class="capture-footer"><div class="capture-tools">${button('pick-images', '添加图片', 'image', 'secondary compact', 'title="可以粘贴或拖入截图"')}${sourcePicker(model.sourceIds, `${scope}-source`)}</div><div class="capture-submit"><span class="key-help">Ctrl + Enter</span><button class="button primary" type="submit" ${model.attachments.reading ? 'disabled' : ''}>${icon('plus', 17)}<span>保存想法</span></button></div></div>
+      ${imageEditor(model.attachments)}${fileEditor(model.documents.items, true)}
+      ${scope === 'capture' && Catalog.folders(state.data).length ? folderField(model.folderId) : ''}
+      <div class="capture-footer"><div class="capture-tools">${button('pick-images', '添加图片', 'image', 'secondary compact', 'title="可以粘贴或拖入截图"')}${button('pick-files', '添加文件', 'file', 'secondary compact')}${sourcePicker(model.sourceIds, `${scope}-source`)}</div><div class="capture-submit"><span class="key-help">Ctrl + Enter</span><button class="button primary" type="submit" ${model.attachments.reading ? 'disabled' : ''}>${icon('plus', 17)}<span>保存想法</span></button></div></div>
     </form>`;
   }
 
@@ -255,7 +295,7 @@
       <div class="desk-grid">
         <section class="panel quick-panel" id="quick-panel" aria-labelledby="quick-title">
           <div class="panel-head"><div class="panel-title"><span class="icon-tile green small">${icon('pen', 18)}</span><h2 id="quick-title">快速捕获</h2></div>${autoToggle('quick')}</div>
-          <p class="panel-description">文字和截图都能直接保存。也可以把图片拖进输入区。</p>
+          <p class="panel-description">可以保存文字、粘贴截图，或把文件拖进输入区。</p>
           ${captureForm('quick')}
         </section>
         <section class="panel loop-panel" aria-labelledby="loop-title">
@@ -281,7 +321,7 @@
   }
 
   function ideaMatches(query, idea) {
-    return includesQuery(query, idea.title, ideaText(idea), idea.tags, (idea.images || []).map(image => image.name));
+    return includesQuery(query, idea.title, ideaText(idea), idea.tags, (idea.images || []).map(image => image.name), filesFields(idea));
   }
 
   function ideasList() {
@@ -330,19 +370,22 @@
             <div class="field"><textarea id="idea-image-text" name="imageText" rows="3" maxlength="20000" placeholder="在这里补充或修改截图里的文字，就能搜索和重组。">${textareaValue(idea.imageText)}</textarea></div>
             ${state.connected ? '<p class="field-note">提取时会把所附图片发送给当前连接的模型。请使用支持图片输入的模型。</p>' : ''}
           </div>
+          ${fileEditor(idea.files || [])}
           <div class="form-actions">${button('delete-idea', '删除想法', 'trash', 'subtle danger', `data-id="${esc(idea.id)}"`)}<button class="button primary" type="submit">${icon('check', 17)}保存更改</button></div>
         </section>
         <aside class="product-aside"><section class="panel form-panel"><div class="panel-head"><h2>资产信息</h2></div>
           <label class="field"><span>想法类型</span><select name="kind">${fieldOptions(Research.ideaKinds, idea.kind)}</select></label>
           <label class="field"><span>标签</span><input name="tags" maxlength="150" value="${esc(idea.tags.join('，'))}" placeholder="使用逗号分隔标签"></label>
+          ${Catalog.folders(state.data).length ? folderField(idea.folderId) : ''}
           <fieldset class="field link-field"><legend>关联资料</legend><div class="link-list">${sourceChoices(idea.sourceIds, 'sources')}</div></fieldset>
+          <div class="panel-actions asset-exports">${fileActions('ideas', idea.id)}</div>
         </section>${renderRelated(idea)}</aside>
       </form>`;
   }
 
   function sourcesList() {
     const { q, kind } = state.sourceFilter;
-    const list = updated(state.data.sources).filter(source => (!kind || source.kind === kind) && includesQuery(q, source.title, source.notes, source.url));
+    const list = updated(state.data.sources).filter(source => (!kind || source.kind === kind) && includesQuery(q, source.title, source.notes, source.url, filesFields(source)));
     if (!list.length) return blank('book', q || kind ? '没有符合条件的资料' : '还没有研究资料', q || kind ? '试试别的关键词或资料类型。' : '添加文献链接、数据说明、笔记或手稿摘录。', !state.data.sources.length ? button('new-source', '添加资料', 'plus', 'primary') : '');
 
     return list.map(source => {
@@ -350,7 +393,7 @@
       const address = Research.url(source.url);
       return `<article class="asset-card source-card"><div class="asset-card-top"><span class="icon-tile blue">${icon(source.kind === '文献' ? 'book' : 'file', 19)}</span>${pill(source.kind, 'blue')}</div>
         <h3><button data-action="edit-source" data-id="${esc(source.id)}" type="button" class="inline-button">${esc(source.title)}</button></h3>
-        <p class="card-excerpt">${esc(source.notes) || '尚未添加摘要或摘录。'}</p>
+        <p class="card-excerpt">${esc(source.notes || filesFields(source).join('、')) || '尚未添加摘要或摘录。'}</p>
         <div class="asset-meta"><span>${icon('link', 14)}${linked} 条想法</span><div class="source-card-actions">${address ? `<a href="${esc(address)}" target="_blank" rel="noopener noreferrer" aria-label="打开资料链接" title="打开资料链接">${icon('upRight', 17)}</a>` : ''}<button type="button" data-action="edit-source" data-id="${esc(source.id)}" aria-label="编辑资料" title="编辑资料">${icon('pen', 16)}</button></div></div>
       </article>`;
     }).join('');
@@ -363,6 +406,35 @@
         <label class="select-filter">${icon('filter', 17)}<select aria-label="按资料类型筛选" data-filter="source-kind">${fieldOptions(Research.sourceKinds, kind, '全部类型')}</select></label></div>
         <span class="total-label">${state.data.sources.length} 份资料</span></div>
       <section class="asset-grid" id="sources-list" aria-label="研究资料列表">${sourcesList()}</section>`;
+  }
+
+  function renderFolders(key = '') {
+    const folder = Catalog.folders(state.data).find(item => item.id === key);
+    if (key && !folder) return blank('folder', '找不到这个文件夹', '可以从文件夹列表查看其他记录。', '<a class="button primary" href="#folders">返回文件夹</a>');
+    const folders = Catalog.children(state.data, key);
+    const records = Catalog.records(state.data);
+    const entries = records.filter(record => (record.item.folderId || '') === key);
+    const path = folder ? `<div class="folder-path"><a class="text-link" href="#folders">研究文件夹</a>${Catalog.trail(state.data, key).slice(0, -1).map(item => `${icon('chevron', 13)}<a class="text-link" href="#folders/${esc(item.id)}">${esc(item.title)}</a>`).join('')}</div>` : '';
+    return `${path}${pageHeading(folder ? esc(folder.title) : '研究文件夹', folder ? '把相关的想法、研究资料和各版本产物收在一起。' : '按课题组织想法、资料和产物。',
+      `${folder ? button('edit-folder', '编辑文件夹', 'pen', 'secondary', `data-id="${esc(key)}"`) : ''}${button('new-folder', '新建文件夹', 'plus', 'primary', `data-parent="${esc(key)}"`)}`)}
+      <section class="folder-grid" aria-label="子文件夹">${folders.map(child => {
+        const count = records.filter(record => record.item.folderId === child.id).length;
+        const subfolders = Catalog.children(state.data, child.id).length;
+        return `<a class="asset-card folder-card" href="#folders/${esc(child.id)}"><span class="icon-tile gold">${icon('folder', 21)}</span><span><strong>${esc(child.title)}</strong><small>${count} 项资产${subfolders ? ` · ${subfolders} 个子文件夹` : ''}</small></span>${icon('chevron', 15)}</a>`;
+      }).join('')}</section>
+      <section class="panel form-panel folder-entries"><div class="panel-head"><h2>${folder ? '文件夹内容' : '未归类资产'}</h2><div class="panel-actions">
+        ${folder ? button('new-idea', '记录想法', 'pen', 'secondary compact') : ''}
+        ${folder ? button('new-source', '添加资料', 'book', 'secondary compact') : ''}
+        ${folder ? button('assign-folder', '归入资产', 'plus', 'secondary compact', `data-id="${esc(key)}"`) : ''}
+        ${button('asset-zip', '打包 ZIP', 'download', 'secondary compact', `data-type="folders" data-id="${esc(key)}"`)}</div></div>
+        ${entries.length ? `<div class="stored-assets">${entries.map(({ type, item, entry }) => {
+          const open = type === 'sources' ? `<button type="button" class="folder-entry" data-action="edit-source" data-id="${esc(item.id)}">`
+            : `<a class="folder-entry" href="#${type === 'ideas' ? 'ideas' : 'archive'}/${esc(item.id)}">`;
+          const count = (entry.files?.length || 0) + (entry.images?.length || 0);
+          return `<div class="stored-asset">${open}<span class="icon-tile ${type === 'sources' ? 'blue' : type === 'products' ? 'purple' : 'green'} small">${icon(type === 'sources' ? 'book' : type === 'products' ? 'layers' : 'bulb', 17)}</span><span><strong>${esc(entry.title)}</strong><small>${Catalog.labels[type]}${count ? ` · ${count} 个附件` : ''}${type === 'products' ? ` · ${item.versions.length} 个版本` : ''}</small></span>${type === 'sources' ? '</button>' : '</a>'}
+            <button type="button" class="icon-btn" data-action="move-asset" data-type="${type}" data-id="${esc(item.id)}" aria-label="移动${esc(entry.title)}" title="移动到文件夹">${icon('folder', 16)}</button></div>`;
+        }).join('')}</div>` : `<p class="picker-empty">${folder ? '此文件夹还没有资产。' : '资产已经归入文件夹。'}</p>`}
+      </section>`;
   }
 
   function ideaChoices(picked, filter = '', exclude = [], name = 'lab-idea') {
@@ -395,6 +467,7 @@
         <section class="panel form-panel lab-options"><div class="panel-head"><div class="panel-title"><span class="icon-tile purple small">${icon('flask', 17)}</span><h2>重组设置</h2></div></div>
           <div class="selection-chips" id="lab-selections" ${count ? '' : 'hidden'}>${labSelections()}</div>
           <label class="field"><span>产物类型</span><select name="kind" data-lab="kind">${fieldOptions(Research.productKinds, lab.kind)}</select></label>
+          ${Catalog.folders(state.data).length ? folderField(lab.folderId) : ''}
           <label class="field"><span>研究方向 <small>选填</small></span><textarea name="direction" rows="4" maxlength="2000" data-lab="direction" placeholder="例如，比较两条想法在哪些条件下可以互相验证">${textareaValue(lab.direction)}</textarea></label>
           <label class="plain-check"><input type="checkbox" name="includeLinked" data-lab="includeLinked" ${lab.includeLinked ? 'checked' : ''}>带入想法已关联的资料</label>
           <div class="lab-source-row">${sourcePicker(lab.sourceIds, 'lab-source', '补充资料')}<small id="lab-source-count">将使用 ${labSourceCount()} 份资料</small></div>
@@ -409,7 +482,7 @@
     const products = updated(state.data.products).filter(product => {
       const version = latest(product);
       return (!status || (status === 'rated' ? !!version.review : !version.review))
-        && includesQuery(q, product.kind, product.versions.map(entry => `${entry.title} ${entry.summary}`));
+        && includesQuery(q, product.kind, product.versions.map(entry => `${entry.title} ${entry.summary} ${filesFields(entry).join(' ')}`));
     });
     if (!products.length) return blank('history', q || status ? '没有符合条件的产物' : '迭代档案还是空的', q || status ? '试试别的关键词或评分状态。' : '生成第一份研究草稿，就可以为它评分并保留后续版本。', !state.data.products.length ? '<a class="button primary" href="#lab">打开重组实验室</a>' : '');
     return products.map(product => {
@@ -417,7 +490,7 @@
       const score = average(version.review);
       return `<a class="asset-card product-card" href="#archive/${esc(product.id)}">
         <div class="asset-card-top"><span class="icon-tile purple">${icon('layers', 19)}</span><span class="pill neutral">v${version.number}</span></div>
-        <h3>${esc(version.title)}</h3><p class="card-excerpt">${esc(version.summary)}</p>
+        <h3>${esc(version.title)}</h3><p class="card-excerpt">${esc(version.summary || filesFields(version).join('、'))}</p>
         <div class="tag-list">${pill(product.kind, 'purple')}${score === null ? pill('待评分') : `<span class="rating-chip">${icon('star', 14)}${score.toFixed(1)}</span>`}</div>
         <div class="asset-meta"><span>${icon('clock', 14)}${shortDate(version.date)}</span><span>${icon('layers', 14)}${product.versions.length} 个版本</span></div>
       </a>`;
@@ -426,7 +499,7 @@
 
   function renderArchive() {
     const { q, status } = state.archiveFilter;
-    return `${pageHeading('迭代档案', '回看草稿和评审意见，从任意版本继续推敲。', `<a class="button primary" href="#lab">${icon('flask', 17)}开始重组</a>`)}
+    return `${pageHeading('迭代档案', '回看正文、原件和评审意见，从任意版本继续推敲。', `${button('new-product', '登记产物', 'plus', 'secondary')}<a class="button primary" href="#lab">${icon('flask', 17)}开始重组</a>`)}
       <div class="toolbar"><div class="filters">${miniSearch('archive-q', '搜索产物', q)}
         <label class="select-filter">${icon('filter', 17)}<select aria-label="按评分状态筛选" data-filter="archive-status"><option value="">全部状态</option><option value="open"${selected(status, 'open')}>待评分</option><option value="rated"${selected(status, 'rated')}>已评分</option></select></label></div>
         <span class="total-label">${state.data.products.length} 份产物</span></div>
@@ -453,10 +526,10 @@
         const exists = byId('ideas', idea.id);
         return `<details class="trace-item"><summary>${icon('bulb', 15)}<span>${esc(idea.title)}</span>${icon('down', 13)}</summary>
           ${idea.text ? `<p>${esc(idea.text)}</p>` : ''}${idea.imageText ? `<p><strong>图片文字</strong><br>${esc(idea.imageText)}</p>` : ''}
-          ${idea.images?.length ? `<div class="image-strip">${imageStrip(idea.images)}</div>` : ''}${exists ? `<a class="text-link" href="#ideas/${esc(idea.id)}">查看想法${icon('arrow', 14)}</a>` : ''}</details>`;
+          ${idea.images?.length ? `<div class="image-strip">${imageStrip(idea.images)}</div>` : ''}${idea.files?.length ? `<div class="file-list">${fileRows(idea.files)}</div>` : ''}${exists ? `<a class="text-link" href="#ideas/${esc(idea.id)}">查看想法${icon('arrow', 14)}</a>` : ''}</details>`;
       }).join('')}</div><div><h3>资料 · ${sources.length}</h3>${sources.map(source => {
         const address = Research.url(source.url);
-        return `<details class="trace-item"><summary>${icon('book', 15)}<span>${esc(source.title)}</span>${icon('down', 13)}</summary><p>${esc(source.notes) || '这份资料没有摘录。'}</p>${address ? `<a class="text-link" href="${esc(address)}" target="_blank" rel="noopener noreferrer">打开资料${icon('upRight', 14)}</a>` : ''}</details>`;
+        return `<details class="trace-item"><summary>${icon('book', 15)}<span>${esc(source.title)}</span>${icon('down', 13)}</summary>${source.notes ? `<p>${esc(source.notes)}</p>` : ''}${source.files?.length ? `<div class="file-list">${fileRows(source.files)}</div>` : ''}${address ? `<a class="text-link" href="${esc(address)}" target="_blank" rel="noopener noreferrer">打开资料${icon('upRight', 14)}</a>` : ''}</details>`;
       }).join('') || '<p class="muted small-text">此版本没有引用资料。</p>'}</div></div>
     </section>`;
   }
@@ -465,20 +538,22 @@
     if (!product) return blank('history', '找不到这个产物', '可从档案列表查看其他草稿。', '<a class="button primary" href="#archive">返回迭代档案</a>');
     const version = product.versions.find(entry => entry.id === versionKey) || latest(product);
     const parent = product.versions.find(entry => entry.id === version.parentId);
-    const method = { ai: 'AI 重组', local: '本地重组', manual: '手动修订' }[version.method];
+    const method = { ai: 'AI 重组', local: '本地重组', manual: parent ? '手动修订' : '手动登记' }[version.method];
     const versionAttr = `data-version="${esc(version.id)}"`;
     return `<div class="detail-back"><a class="text-link" href="#archive">${icon('back', 16)}返回迭代档案</a></div>
       <header class="page-heading product-heading"><div><div class="product-kicker">${pill(product.kind, 'purple')}${pill(`v${version.number}`, 'green')}${version.method === 'sample' ? pill('示例') : ''}</div><h1>${esc(version.title)}</h1>
-        <p>${fullDate.format(new Date(version.date))}${method ? ` · ${method}` : ''}${parent ? ` · 基于 <a class="text-link" href="#archive/${esc(product.id)}/${esc(parent.id)}">v${parent.number}</a>` : ''}</p></div>
+        <p>${fullDate.format(new Date(version.date))}${method ? ` · ${method}` : ''}${parent ? ` · 基于 <a class="text-link" href="#archive/${esc(product.id)}/${esc(parent.id)}">v${parent.number}</a>` : ''}${product.folderId ? ` · <a class="text-link" href="#folders/${esc(product.folderId)}">${esc(Catalog.trail(state.data, product.folderId).map(folder => folder.title).join(' / '))}</a>` : ''}</p></div>
         <div class="page-actions">${button('edit-draft', '编辑草稿', 'pen', 'secondary', versionAttr)}${button('iterate', '基于此版本迭代', 'loop', 'primary', versionAttr)}</div></header>
       <div class="detail-grid product-grid"><div class="product-main">
-        <article class="panel manuscript"><div class="panel-head"><h2>产物正文</h2><div class="panel-actions">${button('reseed', '沉淀为想法', 'bulb', 'secondary compact', `data-version="${esc(version.id)}"`)}${button('download-version', '导出', 'download', 'secondary compact', `data-version="${esc(version.id)}"`)}</div></div>
-          <p class="manuscript-summary">${esc(version.summary)}</p>
+        <article class="panel manuscript"><div class="panel-head"><h2>产物正文</h2><div class="panel-actions">${button('reseed', '沉淀为想法', 'bulb', 'secondary compact', versionAttr)}${button('download-version', '导出文档', 'download', 'secondary compact', versionAttr)}${button('asset-zip', '打包 ZIP', 'layers', 'secondary compact', `data-type="products" data-id="${esc(product.id)}" ${versionAttr}`)}</div></div>
+          ${version.summary ? `<p class="manuscript-summary">${esc(version.summary)}</p>` : ''}
           ${version.sections.map(section => `<section><h3>${esc(section.title)}</h3><p>${esc(section.text)}</p></section>`).join('')}
+          ${version.files?.length ? `<section class="version-files"><h3>原件</h3><div class="file-list">${fileRows(version.files)}</div></section>` : ''}
         </article>${renderTrace(version)}
       </div><aside class="product-aside">${renderRating(version)}
         <section class="panel form-panel version-panel"><div class="panel-head"><div class="panel-title"><span class="icon-tile green small">${icon('history', 18)}</span><h2>版本历史</h2></div></div>
           <div class="version-list">${newer(product.versions).map(entry => `<a class="version-row${entry.id === version.id ? ' current' : ''}" href="#archive/${esc(product.id)}/${esc(entry.id)}"${entry.id === version.id ? ' aria-current="true"' : ''}><span class="version-tile">v${entry.number}</span><span><strong>${entry.id === version.id ? '当前查看' : esc(truncate(entry.title, 17))}</strong><small>${shortDate(entry.date)}${entry.review ? ` · ${average(entry.review).toFixed(1)} 分` : ' · 待评分'}</small></span>${icon('chevron', 14)}</a>`).join('')}</div>
+          ${Catalog.folders(state.data).length ? `<div class="asset-exports">${button('move-asset', '移动到文件夹', 'folder', 'secondary compact', `data-type="products" data-id="${esc(product.id)}"`)}</div>` : ''}
         </section></aside>
       </div>`;
   }
@@ -501,7 +576,7 @@
           </form>
         </section>
         <section class="panel form-panel"><div class="panel-head"><div class="panel-title"><span class="icon-tile blue small">${icon('database', 18)}</span><h2>工作区数据</h2></div></div>
-          <p class="panel-description">备份包含想法、截图、资料、重组产物和评分。更换设备时，可以导出并在新工作区导入。</p>
+          <p class="panel-description">备份包含文件夹、记录、原件和评分。更换设备时，可以导出并在新工作区导入。</p>
           <div class="settings-actions">
             <div><div><strong>导出备份</strong><small>保存工作区 JSON 文件</small></div>${button('download-backup', '导出', 'download', 'secondary compact')}</div>
             <div><div><strong>导入备份</strong><small>使用备份恢复整个工作区</small></div>${button('upload-backup', '导入', 'upload', 'secondary compact')}</div>
@@ -626,7 +701,7 @@
     const [page, item, version] = state.route;
     const views = {
       overview: renderOverview, ideas: () => item ? renderIdea(byId('ideas', item)) : renderIdeas(),
-      sources: renderSources, lab: renderLab, archive: () => item ? renderProduct(byId('products', item), version) : renderArchive(), settings: renderSettings,
+      sources: renderSources, folders: () => renderFolders(item || ''), lab: renderLab, archive: () => item ? renderProduct(byId('products', item), version) : renderArchive(), settings: renderSettings,
     };
     main.innerHTML = views[page]();
     const editor = $('[data-form="edit-idea"]', main);
@@ -716,6 +791,61 @@
     watchImagePreviews(form);
   }
 
+  function documentDraft(form) {
+    const editor = form && $('[data-file-editor]', form);
+    if (!editor) return null;
+    const scope = form.dataset.form;
+    if (scope === 'quick' || scope === 'capture') return state[scope].documents;
+    if (!editFiles.has(form)) editFiles.set(form, newImageDraft(JSON.parse(editor.dataset.originalFiles)));
+    return editFiles.get(form);
+  }
+
+  function updateDocuments(form, draft) {
+    const list = $('[data-file-list]', form);
+    list.innerHTML = fileRows(draft.items, true);
+    list.hidden = !draft.items.length;
+    const status = $('[data-file-status]', form);
+    status.textContent = draft.error;
+    status.hidden = !draft.error;
+    form.dataset.dirty = 'true';
+  }
+
+  function addDocuments(form, blobs) {
+    const draft = documentDraft(form);
+    if (!draft || !blobs.length || $('button[type="submit"]', form)?.dataset.busy) return;
+    let total = draft.items.reduce((sum, file) => sum + file.size, 0);
+    const errors = new Set();
+    for (const blob of blobs) {
+      if (draft.items.length >= AssetFiles.maxCount || total + blob.size > AssetFiles.maxTotal) {
+        errors.add('每条记录可保存最多 100 个文件，合计最多 250 MB。');
+        continue;
+      }
+      try {
+        const file = AssetFiles.metadata(blob, id());
+        draft.items.push(file);
+        draft.files.set(`file:${file.id}`, blob);
+        total += file.size;
+      } catch (error) { errors.add(error.message); }
+    }
+    draft.error = [...errors].join(' ');
+    if (draft.items.length && form.elements.title && !form.elements.title.value) {
+      const path = draft.items[0].path;
+      form.elements.title.value = clean(path.includes('/') ? path.split('/')[0] : path.replace(/\.[^.]+$/, ''), 100);
+    }
+    updateDocuments(form, draft);
+  }
+
+  function filesForEdit(entry, draft) {
+    const original = attachmentOrder(draft.original);
+    if (original === attachmentOrder(draft.items)) return entry.files || [];
+    if (original !== attachmentOrder(entry.files)) throw new Error('原件已在另一页面修改，请刷新后再试。');
+    return draft.items;
+  }
+
+  function attachmentWrites(images, documents) {
+    return new Map([...Array.from(images.files, ([key, blob]) => [`image:${key}`, blob]), ...documents.files]);
+  }
+
   async function addImages(form, files, pasted = false) {
     const draft = imageDraftFor(form);
     if (!files.length || draft.reading || $('button[type="submit"]', form).dataset.busy) return;
@@ -762,17 +892,63 @@
   }
 
   let openImageUrl;
+  let fileDisplayUrl;
+  let fileExcerpt;
+  function closePreview() {
+    if (openImageUrl) URL.revokeObjectURL(openImageUrl);
+    if (fileDisplayUrl) URL.revokeObjectURL(fileDisplayUrl);
+    openImageUrl = undefined;
+    fileDisplayUrl = undefined;
+    fileExcerpt = undefined;
+  }
+
   async function previewImage(control) {
     const name = control.dataset.name;
     const [blob] = await attachmentFiles([{ id: control.dataset.id }], imageDraftFor(control.closest(imageForm)));
     if (!control.isConnected) return;
-    if (openImageUrl) URL.revokeObjectURL(openImageUrl);
+    closePreview();
     openImageUrl = URL.createObjectURL(blob);
     imageDialog.innerHTML = `<header class="dialog-head"><h2 id="image-title">${esc(name)}</h2>
       <div class="panel-actions">${button('zoom-image', '原尺寸', 'search', 'secondary compact', 'aria-pressed="false"')}
       <a class="button secondary compact" href="${esc(openImageUrl)}" download="${esc(name)}">${icon('download', 16)}下载图片</a>
       <button type="button" class="icon-btn" data-action="close-image" aria-label="关闭图片">${icon('x', 21)}</button></div></header>
       <div class="image-viewer"><img src="${esc(openImageUrl)}" alt="${esc(name)}"></div>`;
+    if (!imageDialog.open) imageDialog.showModal();
+  }
+
+  async function previewFile(control) {
+    const key = `file:${control.dataset.id}`;
+    const form = control.closest('form');
+    const local = documentDraft(form)?.files.get(key);
+    const blob = local || (await WorkspaceStore.readAttachments([key])).files.get(key);
+    if (!blob) throw new Error('找不到原件，请刷新后再试。');
+    const path = control.dataset.path;
+    let preview;
+    try { preview = await AssetFiles.preview({ path }, blob); } catch { preview = {}; }
+    if (!control.isConnected) return;
+    closePreview();
+    openImageUrl = URL.createObjectURL(blob.slice(0, blob.size, 'application/octet-stream'));
+    const field = form?.elements.notes || form?.elements.text || form?.elements.summary;
+    const name = AssetFiles.fileName(path);
+    const tools = [`<a class="button secondary compact" href="${esc(openImageUrl)}" download="${esc(name)}">${icon('download', 16)}下载原件</a>`];
+    let content = '<p class="file-preview-note">已保存原件。可下载后用本机应用打开。</p>';
+    if (preview.display) {
+      fileDisplayUrl = URL.createObjectURL(blob.slice(0, blob.size, preview.display));
+      if (preview.display === 'application/pdf') {
+        tools.unshift(`<a class="button secondary compact" href="${esc(fileDisplayUrl)}" target="_blank" rel="noopener noreferrer">${icon('upRight', 16)}打开 PDF</a>`);
+        content = '<p class="file-preview-note">可在浏览器的新标签页阅读 PDF。</p>';
+      } else content = `<img class="file-preview-image" src="${esc(fileDisplayUrl)}" alt="${esc(name)}">`;
+    } else if (preview.entries) {
+      content = `<p class="file-preview-note">压缩包包含 ${preview.count} 项${preview.count > preview.entries.length ? `，显示前 ${preview.entries.length} 项` : ''}。</p>
+      <ul class="zip-list">${preview.entries.map(entry => `<li>${icon(entry.path.endsWith('/') ? 'folder' : 'file', 15)}<span>${esc(entry.path)}</span><small>${AssetFiles.sizeLabel(entry.size)}</small></li>`).join('')}</ul>`;
+    } else if (preview.text != null) {
+      content = `${preview.truncated ? '<p class="file-preview-note">显示文件开头的文字。</p>' : ''}<pre>${esc(preview.text) || '此文件没有可显示的正文。'}</pre>`;
+      if (field && preview.text) {
+        fileExcerpt = { field, text: preview.text };
+        tools.unshift(button('paste-excerpt', '摘录到笔记', 'pen', 'secondary compact'));
+      }
+    }
+    imageDialog.innerHTML = `<header class="dialog-head"><h2 id="image-title" title="${esc(path)}">${esc(name)}</h2><div class="panel-actions">${tools.join('')}<button type="button" class="icon-btn" data-action="close-image" aria-label="关闭预览">${icon('x', 21)}</button></div></header><div class="file-preview">${content}</div>`;
     if (!imageDialog.open) imageDialog.showModal();
   }
 
@@ -807,9 +983,9 @@
     showDialog('confirm', title, `<p class="confirm-copy">${message}</p><form data-form="confirm" class="form-actions"><button type="button" class="button secondary" data-action="close-dialog">取消</button><button class="button ${style}" type="submit">${label}</button></form>`, { data: { action }, style: 'dialog-small' });
   }
 
-  function showCapture(text = '', origin = null, sourceIds = []) {
-    state.capture = { ...captureState(), text, origin, sourceIds };
-    showDialog('capture', origin ? '沉淀为新想法' : '记录新想法', `<div class="capture-modal-top"><p>${origin ? '留下这一轮的新问题或判断，继续积累到想法资产。' : '支持文字笔记和聊天截图。'}</p>${autoToggle('capture')}</div>${captureForm('capture')}`, { focus: '#capture-text' });
+  function showCapture(text = '', origin = null, sourceIds = [], folderId = '') {
+    state.capture = { ...captureState(), text, origin, sourceIds, folderId };
+    showDialog('capture', origin ? '沉淀为新想法' : '记录新想法', `<div class="capture-modal-top"><p>${origin ? '留下这一轮的新问题或判断。' : '写下想法，或保留最初触发它的材料。'}</p>${autoToggle('capture')}</div>${captureForm('capture')}`, { focus: '#capture-text' });
   }
 
   function showSource(source) {
@@ -818,23 +994,53 @@
       <form data-form="source" data-id="${esc(entry.id)}" class="source-form">
         <label class="field"><span>资料标题</span><input name="title" id="source-title" placeholder="输入文献、笔记或数据集标题" maxlength="100" required value="${esc(entry.title)}"></label>
         <label class="field"><span>资料类型</span><select name="kind">${fieldOptions(Research.sourceKinds, entry.kind)}</select></label>
+        ${Catalog.folders(state.data).length ? folderField(source?.folderId || (!source && state.route[0] === 'folders' ? state.route[1] : '')) : ''}
         <label class="field"><span>原文链接 <small>选填</small></span><input name="url" type="url" placeholder="https://" maxlength="2000" value="${esc(entry.url)}"></label>
         <label class="field"><span>摘要或摘录 <small>选填</small></span><textarea name="notes" rows="5" maxlength="30000" placeholder="摘录研究中会用到的内容，并记录出处或页码。">${textareaValue(entry.notes)}</textarea></label>
         <button type="button" class="text-link" data-action="pick-text-file">${icon('upload', 15)}导入 TXT 或 Markdown 摘录</button>
         <input type="file" id="source-file" accept=".txt,.md,text/plain,text/markdown" hidden>
+        ${fileEditor(entry.files || [])}
+        ${source ? `<div class="panel-actions asset-exports">${fileActions('sources', source.id)}</div>` : ''}
         <div class="form-actions">${source ? button('delete-source', '删除资料', 'trash', 'subtle danger', `data-id="${esc(source.id)}"`) : ''}<button type="button" data-action="close-dialog" class="button secondary">取消</button><button type="submit" class="button primary">${icon('check', 17)}保存资料</button></div>
       </form>`, { focus: '#source-title' });
   }
 
+  function showFolderEditor(key, parent = '') {
+    const folder = Catalog.folders(state.data).find(entry => entry.id === key);
+    const ids = `data-id="${esc(key)}"`;
+    const empty = folder && !Catalog.children(state.data, key).length && !Catalog.records(state.data).some(record => record.item.folderId === key);
+    showDialog('folder', folder ? '编辑文件夹' : '新建文件夹', `<form data-form="folder" ${ids}>
+      <label class="field"><span>文件夹名称</span><input name="title" id="folder-title" required maxlength="80" value="${esc(folder?.title)}"></label>
+      <label class="field"><span>上级文件夹</span><select name="parentId">${folderOptions(folder ? folder.parentId : parent, key).replace('>未归类</option>', '>工作区根目录</option>')}</select></label>
+      <div class="form-actions">${empty ? button('delete-folder', '删除空文件夹', 'trash', 'subtle danger', ids) : ''}<button type="submit" class="button primary">${icon('check', 17)}保存文件夹</button></div></form>`, { focus: '#folder-title' });
+  }
+
+  function showAssignFolder(key) {
+    const rows = Catalog.records(state.data).filter(row => row.item.folderId !== key);
+    showDialog('assign-folder', '归入资产', `<form data-form="assign-folder" data-id="${esc(key)}">
+      <p class="panel-description">将选中的记录移动到此文件夹。</p>
+      ${rows.length ? `<label class="mini-search">${icon('search', 16)}<input type="search" data-folder-search placeholder="搜索想法、资料或产物" aria-label="搜索要移动的资产"></label>
+      <div class="folder-assignment">${rows.map(({ type, item, entry }) => `<label class="check-row" data-asset-search="${esc(`${entry.title} ${Catalog.labels[type]}`)}"><input type="checkbox" name="asset" value="${type}:${esc(item.id)}"><span>${esc(entry.title)}</span><small>${Catalog.labels[type]}</small></label>`).join('')}</div>` : '<p class="picker-empty">其他文件夹中暂无可移动的资产。</p>'}
+      <div class="form-actions"><button type="submit" class="button primary" ${rows.length ? '' : 'disabled'}>${icon('folder', 16)}移动所选资产</button></div></form>`);
+  }
+
+  function showMoveAsset(type, key) {
+    const asset = byId(type, key);
+    if (asset) showDialog('move-asset', '移动到文件夹', `<form data-form="move-asset" data-type="${type}" data-id="${esc(key)}">
+      ${folderField(asset.folderId)}<div class="form-actions"><button type="submit" class="button primary">${icon('folder', 16)}移动资产</button></div></form>`);
+  }
+
   function searchResults(query) {
     const ideas = updated(state.data.ideas).filter(idea => ideaMatches(query, idea)).slice(0, query ? 6 : 3);
-    const sources = updated(state.data.sources).filter(source => includesQuery(query, source.title, source.notes, source.url)).slice(0, query ? 5 : 2);
-    const products = updated(state.data.products).map(product => ({ product, version: newer(product.versions).find(version => includesQuery(query, version.title, version.summary, version.sections.map(section => section.text))) })).filter(entry => entry.version).slice(0, query ? 5 : 2);
+    const sources = updated(state.data.sources).filter(source => includesQuery(query, source.title, source.notes, source.url, filesFields(source))).slice(0, query ? 5 : 2);
+    const folders = query ? Catalog.folders(state.data).filter(folder => includesQuery(query, folder.title)).slice(0, 5) : [];
+    const products = updated(state.data.products).map(product => ({ product, version: newer(product.versions).find(version => includesQuery(query, version.title, version.summary, version.sections.map(section => section.text), filesFields(version))) })).filter(entry => entry.version).slice(0, query ? 5 : 2);
     const result = (title, body, symbol, color, action) => `${action}<span class="icon-tile small ${color}">${icon(symbol, 17)}</span><span><strong>${esc(title)}</strong><small>${esc(truncate(body, 115))}</small></span>${icon('chevron', 15)}</a>`;
     const group = (label, rows) => rows.length ? `<section><h3>${label}</h3>${rows.join('')}</section>` : '';
     return group('想法', ideas.map(idea => result(idea.title, ideaText(idea) || (idea.images || []).map(image => image.name).join('、'), 'bulb', 'green', `<a class="search-result" href="#ideas/${esc(idea.id)}">`)))
       + group('资料', sources.map(source => result(source.title, source.notes || source.kind, 'book', 'blue', `<a class="search-result" href="#sources" data-action="search-source" data-id="${esc(source.id)}">`)))
       + group('产物', products.map(({ product, version }) => result(version.title, version.summary, 'layers', 'purple', `<a class="search-result" href="#archive/${esc(product.id)}/${esc(version.id)}">`)))
+      + group('文件夹', folders.map(folder => result(folder.title, Catalog.trail(state.data, folder.id).map(part => part.title).join(' / '), 'folder', 'gold', `<a class="search-result" href="#folders/${esc(folder.id)}">`)))
       || '<p class="picker-empty">没有符合条件的内容。</p>';
   }
 
@@ -861,29 +1067,32 @@
     </form>`, { focus: '#iteration-direction' });
   }
 
-  function draftSection(section, canRemove) {
+  function draftSection(section) {
     return `<fieldset class="manual-section"><legend>正文小节</legend>
       <label class="field"><span>小节标题</span><input name="section-title" value="${esc(section.title)}" maxlength="100" required></label>
       <label class="field"><span>内容</span><textarea name="section-text" rows="4" maxlength="8000" required>${textareaValue(section.text)}</textarea></label>
-      ${button('remove-section', '删除小节', 'trash', 'subtle danger compact', canRemove ? '' : 'disabled')}
+      ${button('remove-section', '删除小节', 'trash', 'subtle danger compact')}
     </fieldset>`;
   }
 
   function showDraftEditor(versionKey) {
-    const { product, version } = activeProduct(versionKey);
-    showDialog('edit-draft', '编辑草稿', `<form data-form="edit-draft" data-id="${esc(product.id)}" data-version="${esc(version.id)}">
-      <p class="panel-description">修订 v${version.number} 的正文，保存后可在历史中查看两个版本。</p>
-      <label class="field"><span>标题</span><input name="title" id="draft-title" value="${esc(version.title)}" maxlength="110" required></label>
-      <label class="field"><span>摘要</span><textarea name="summary" rows="3" maxlength="2400" required>${textareaValue(version.summary)}</textarea></label>
-      <div class="manual-sections">${version.sections.map(section => draftSection(section, version.sections.length > 1)).join('')}</div>
-      ${button('add-section', '添加小节', 'plus', 'secondary compact', version.sections.length >= 12 ? 'disabled' : '')}
-      <div class="form-actions"><button type="button" class="button secondary" data-action="close-dialog">取消</button><button class="button primary" type="submit">${icon('check', 17)}另存为新版本</button></div>
+    const current = versionKey ? activeProduct(versionKey) : {};
+    const { product, version } = current;
+    const sections = version?.sections || [];
+    showDialog('edit-draft', version ? '编辑草稿' : '登记产物', `<form data-form="edit-draft" data-id="${esc(product?.id)}" data-version="${esc(version?.id)}">
+      ${version ? `<p class="panel-description">修订 v${version.number} 的正文和原件，保存后可回看两个版本。</p>` : ''}
+      <label class="field"><span>标题</span><input name="title" id="draft-title" value="${esc(version?.title)}" maxlength="110" required></label>
+      ${version ? '' : `<label class="field"><span>产物类型</span><select name="kind">${fieldOptions(Research.productKinds, '研究构想')}</select></label>${Catalog.folders(state.data).length ? folderField('') : ''}`}
+      <label class="field"><span>摘要或说明</span><textarea name="summary" rows="3" maxlength="2400">${textareaValue(version?.summary)}</textarea></label>
+      <div class="manual-sections">${sections.map(draftSection).join('')}</div>
+      ${button('add-section', '添加小节', 'plus', 'secondary compact', sections.length >= 12 ? 'disabled' : '')}
+      ${fileEditor(version?.files || [])}
+      <div class="form-actions"><button type="button" class="button secondary" data-action="close-dialog">取消</button><button class="button primary" type="submit">${icon('check', 17)}${version ? '另存为新版本' : '保存产物'}</button></div>
     </form>`, { focus: '#draft-title', style: 'dialog-wide' });
   }
 
   function updateDraftSections(form) {
     const remove = all('[data-action="remove-section"]', form);
-    for (const control of remove) control.disabled = remove.length <= 1;
     $('[data-action="add-section"]', form).disabled = remove.length >= 12;
   }
 
@@ -940,7 +1149,7 @@
 
   function compactSources(sources, limit) {
     const max = Math.max(100, Math.min(5200, Math.floor(limit / Math.max(1, sources.length))));
-    return sources.map(({ id, title, kind, notes }) => ({ id, title, kind, notes: clean(notes, max) }));
+    return sources.map(source => ({ id: source.id, title: source.title, kind: source.kind, notes: clean(source.notes, max), fileNames: filesFields(source).slice(0, 12) }));
   }
 
   async function assistIdea(text, sources) {
@@ -972,9 +1181,10 @@
     const values = new FormData(form);
     const text = String(values.get('text') ?? '').slice(0, 12000);
     const draft = model.attachments;
+    const documents = model.documents;
     if (draft.reading) throw new Error('图片正在读取，请稍候。');
     const images = [...draft.items];
-    if (!text.trim() && !images.length) throw new Error('写下想法或添加一张图片。');
+    if (!text.trim() && !images.length && !documents.items.length) throw new Error('写下想法，或添加原件。');
     const explicitSources = values.getAll(`${scope}-source`);
     const now = new Date().toISOString();
     const auto = model.auto;
@@ -983,20 +1193,22 @@
     let sources;
     await save(data => {
       sources = data.sources;
+      const fileTitle = documents.items.length ? AssetFiles.fileName(documents.items[0].path).replace(/\.[^.]+$/, '') : '';
       const info = auto && text.trim() ? Research.organize(text, sources)
-        : { title: Research.titleFrom(text) || '截图笔记', kind: '观察', tags: auto && images.length ? ['截图'] : [], sourceIds: [] };
+        : { title: Research.titleFrom(text) || clean(fileTitle, 80) || '截图笔记', kind: '观察', tags: auto && images.length ? ['截图'] : [], sourceIds: [] };
       entry = {
         id: id(), text, ...info, sourceIds: unique([...explicitSources, ...info.sourceIds]).filter(key => sources.some(source => source.id === key)),
         method: auto ? 'local' : 'manual', createdAt: now, updatedAt: now,
+        folderId: validFolder(data, values.get('folderId')), files: documents.items,
         ...(images.length ? { images } : {}), ...(model.origin ? { origin: model.origin } : {}),
       };
       data.ideas.push(entry);
-    }, draft.files);
+    }, attachmentWrites(draft, documents));
     if (state[scope] === model) {
       state[scope] = { ...captureState(), auto, text: model.text === text ? '' : model.text };
       if (scope === 'capture' && state.modal?.type === 'capture') dialog.close();
     }
-    if (['overview', 'ideas', 'lab'].includes(state.route[0]) && !state.route[1]) {
+    if ((['overview', 'ideas', 'lab'].includes(state.route[0]) && !state.route[1]) || state.route[0] === 'folders') {
       render();
       if (scope === 'quick') $('#quick-text')?.focus({ preventScroll: true });
     }
@@ -1010,6 +1222,7 @@
     const text = String(values.get('text') ?? '').slice(0, 12000);
     const imageText = String(values.get('imageText') ?? '').slice(0, 20000);
     const draft = imageDraftFor(form);
+    const documents = documentDraft(form);
     if (draft.reading) throw new Error('图片正在读取，请稍候。');
     const originalOrder = attachmentOrder(draft.original);
     const imagesChanged = originalOrder !== attachmentOrder(draft.items);
@@ -1019,11 +1232,13 @@
       if (!idea) throw new Error('这条想法已被移除。');
       if (imagesChanged && originalOrder !== attachmentOrder(idea.images)) throw new Error('这条想法的图片已在另一页面修改，请刷新后再试。');
       const images = imagesChanged ? draft.items : idea.images || [];
-      if (!title || (!text.trim() && !imageText.trim() && !images.length)) throw new Error('请填写标题，并保留文字或图片。');
+      const files = filesForEdit(idea, documents);
+      if (!title || (!text.trim() && !imageText.trim() && !images.length && !files.length)) throw new Error('请填写标题，并保留文字或原件。');
       const kind = Research.ideaKinds.includes(values.get('kind')) ? values.get('kind') : idea.kind;
       const sourceIds = values.getAll('sources').filter(key => data.sources.some(source => source.id === key));
-      Object.assign(idea, { title, text, imageText, images, kind, tags, sourceIds, method: 'manual', example: false, updatedAt: new Date().toISOString() });
-    }, draft.files);
+      const folderId = validFolder(data, values.get('folderId') ?? idea.folderId);
+      Object.assign(idea, { title, text, imageText, images, files, folderId, kind, tags, sourceIds, method: 'manual', example: false, updatedAt: new Date().toISOString() });
+    }, attachmentWrites(draft, documents));
     if (form.isConnected) render();
     toast('想法已更新。');
   }
@@ -1093,17 +1308,82 @@
     const kind = values.get('kind');
     const now = new Date().toISOString();
     const sourceKey = form.dataset.id;
+    const documents = documentDraft(form);
     await save(data => {
       const source = sourceKey ? data.sources.find(entry => entry.id === sourceKey) : null;
       if (sourceKey && !source) throw new Error('这份资料已被移除。');
-      const fields = { title, kind, url, notes, updatedAt: now, example: false };
+      const fields = { title, kind, url, notes, folderId: validFolder(data, values.get('folderId') ?? source?.folderId),
+        files: filesForEdit(source || {}, documents), updatedAt: now, example: false };
       if (source) Object.assign(source, fields);
       else data.sources.push({ ...fields, id: id(), createdAt: now });
-    });
+    }, documents.files);
     if (form.isConnected) dialog.close();
-    if (state.route[0] === 'sources') render();
+    if (['sources', 'folders'].includes(state.route[0])) render();
     else refreshLists();
     toast('资料已保存。');
+  }
+
+  function validFolder(data, key) {
+    if (!key) return '';
+    if (!Catalog.folders(data).some(folder => folder.id === key)) throw new Error('所选文件夹已被移除，请重新选择。');
+    return key;
+  }
+
+  async function submitFolder(form) {
+    const values = new FormData(form);
+    const title = clean(values.get('title'), 80);
+    if (!title) throw new Error('请输入文件夹名称。');
+    const key = form.dataset.id || id();
+    await save(data => {
+      const parentId = validFolder(data, values.get('parentId'));
+      if (Catalog.trail(data, parentId).some(folder => folder.id === key)) throw new Error('请选择其他上级文件夹。');
+      const folders = data.folders ||= [];
+      if (folders.some(folder => folder.id !== key && (folder.parentId || '') === parentId && folder.title === title)) throw new Error('同一位置已经有这个名称的文件夹。');
+      if (form.dataset.id) {
+        const folder = folders.find(item => item.id === key);
+        if (!folder) throw new Error('此文件夹已被移除。');
+        Object.assign(folder, { title, parentId });
+      } else folders.push({ id: key, title, parentId });
+    });
+    if (form.isConnected) dialog.close();
+    if (state.route[1] === key) render();
+    else routeTo(`folders/${key}`);
+    toast('文件夹已保存。');
+  }
+
+  function deleteFolder(key) {
+    confirm('删除空文件夹', '将删除此空文件夹。', async () => {
+      let parent;
+      await save(data => {
+        const folder = Catalog.folders(data).find(item => item.id === key);
+        if (!folder || Catalog.children(data, key).length || Catalog.records(data).some(row => row.item.folderId === key)) {
+          throw new Error('此文件夹已更改，请清空后再删除。');
+        }
+        parent = folder.parentId;
+        data.folders = data.folders.filter(item => item.id !== key);
+      });
+      routeTo(parent ? `folders/${parent}` : 'folders');
+      toast('已删除文件夹。');
+    }, '删除', 'danger-solid');
+  }
+
+  async function submitMove(form) {
+    const values = new FormData(form);
+    const batch = form.dataset.form === 'assign-folder';
+    const records = batch ? values.getAll('asset').map(value => value.split(':')) : [[form.dataset.type, form.dataset.id]];
+    if (!records.length) throw new Error('请至少选择一条记录。');
+    await save(data => {
+      const folderId = validFolder(data, batch ? form.dataset.id : values.get('folderId'));
+      for (const [type, key] of records) {
+        const item = Object.hasOwn(Catalog.labels, type) && data[type].find(entry => entry.id === key);
+        if (!item) throw new Error('有一条记录已被移除，请刷新后重试。');
+        item.folderId = folderId;
+        item.example = false;
+      }
+    });
+    if (form.isConnected) dialog.close();
+    render();
+    toast(`已移动 ${records.length} 项资产。`);
   }
 
   function deleteEntry(name, key) {
@@ -1139,9 +1419,9 @@
       const max = Math.max(100, Math.min(8500, Math.floor(56000 / context.ideas.length)));
       const payload = {
         context: { ...context, ideas: context.ideas.map(idea => ({
-          id: idea.id, title: idea.title, kind: idea.kind, tags: idea.tags, sourceIds: idea.sourceIds, text: clean(ideaText(idea), max),
+          id: idea.id, title: idea.title, kind: idea.kind, tags: idea.tags, sourceIds: idea.sourceIds, text: clean(ideaText(idea), max), fileNames: filesFields(idea).slice(0, 12),
         })), sources: compactSources(context.sources, 48000) },
-        previous: previous && { number: previous.number, title: previous.title, summary: previous.summary, sections: previous.sections, review: previous.review },
+        previous: previous && { number: previous.number, title: previous.title, summary: previous.summary, sections: previous.sections, review: previous.review, fileNames: filesFields(previous).slice(0, 12) },
       };
       try {
         const draft = Research.normalizeDraft(await apiRequest('compose', payload));
@@ -1153,20 +1433,20 @@
     return { ...Research.localDraft(context, previous), method: 'local' };
   }
 
-  async function persistVersion(form, draft, context, productKey = null, parentId = null) {
+  async function persistVersion(form, draft, context, productKey = null, parentId = null, { folderId, writes } = {}) {
     const now = new Date().toISOString();
     const versionKey = id();
     const key = productKey || id();
     let versionNumber;
     await save(data => {
-      const product = productKey ? data.products.find(entry => entry.id === productKey) : { id: key, kind: context.kind, createdAt: now, versions: [] };
+      const product = productKey ? data.products.find(entry => entry.id === productKey) : { id: key, kind: context.kind, folderId: validFolder(data, folderId), createdAt: now, versions: [] };
       if (!product || (parentId && !product.versions.some(version => version.id === parentId))) throw new Error('原产物已被移除。');
       versionNumber = Math.max(0, ...product.versions.map(version => version.number)) + 1;
       product.versions.push({ ...draft, id: versionKey, number: versionNumber, parentId, context, date: now, review: null });
       product.updatedAt = now;
       product.example = false;
       if (!productKey) data.products.push(product);
-    });
+    }, writes);
     const path = `archive/${key}/${versionKey}`;
     const container = form.closest('dialog');
     if (form.isConnected && (!container || container.open)) {
@@ -1184,14 +1464,19 @@
   }
 
   async function submitDraftEdit(form) {
-    const { product, version } = versionFromForm(form);
+    const { product, version } = form.dataset.id ? versionFromForm(form) : {};
     const fields = new FormData(form);
+    const title = clean(fields.get('title'), 110);
+    const summary = clean(fields.get('summary'), 2400);
+    const documents = documentDraft(form);
     const texts = fields.getAll('section-text');
-    const sections = fields.getAll('section-title').map((title, index) => ({ title, text: texts[index] }));
-    if (sections.some(section => !section.title.trim() || !section.text.trim())) throw new Error('请填写每个小节的标题和内容。');
-    const draft = Research.normalizeDraft({ title: fields.get('title'), summary: fields.get('summary'), sections });
-    const context = { ...version.context, revision: '' };
-    await persistVersion(form, { ...draft, method: 'manual' }, context, product.id, version.id);
+    const sections = fields.getAll('section-title').map((value, index) => ({ title: clean(value, 100), text: clean(texts[index], 8000) }));
+    if (sections.some(section => !section.title || !section.text)) throw new Error('请填写每个小节的标题和内容。');
+    if (!title || (!summary && !sections.length && !documents.items.length)) throw new Error('请填写标题，并添加正文、说明或原件。');
+    const kind = Research.productKinds.includes(fields.get('kind')) ? fields.get('kind') : Research.productKinds[0];
+    const context = version ? { ...version.context, revision: '' } : { kind, ideas: [], sources: [], direction: '', revision: '' };
+    await persistVersion(form, { title, summary, sections, files: documents.items, method: 'manual' }, context, product?.id, version?.id,
+      { folderId: fields.get('folderId'), writes: documents.files });
   }
 
   async function compose(form, previous = null, productKey = null) {
@@ -1205,11 +1490,11 @@
       kind: previous?.context.kind || lab.kind,
       direction: clean(values.get('direction'), 4000),
     }, previous);
-    if (!context.ideas.length) throw new Error('请至少选择一条想法。');
+    if (!context.ideas.length && !previous) throw new Error('请至少选择一条想法。');
     state.running = true;
     try {
       const draft = await makeDraft(context, previous);
-      await persistVersion(form, draft, context, productKey, previous?.id);
+      await persistVersion(form, { ...draft, files: previous?.files || [] }, context, productKey, previous?.id, { folderId: values.get('folderId') });
       if (!previous) state.lab = { q: '', ideaIds: [], sourceIds: [], includeLinked: true, kind: '研究构想', direction: '' };
     } finally {
       state.running = false;
@@ -1249,39 +1534,49 @@
 
   function exportVersion(versionKey) {
     const { product, version } = activeProduct(versionKey);
-    const parent = product.versions.find(entry => entry.id === version.parentId);
-    const context = version.context;
-    const review = version.review;
-    const markdown = [
-      `# ${version.title}\n`, `${product.kind} · v${version.number}${parent ? ` · 基于 v${parent.number}` : ''} · ${fullDate.format(new Date(version.date))}\n`,
-      version.summary, ...version.sections.map(section => `## ${section.title}\n\n${section.text}`),
-      context.direction && `## 研究方向\n\n${context.direction}`,
-      context.revision && `## 本轮调整\n\n${context.revision}`,
-      `## 关联想法\n\n${context.ideas.map(idea => {
-        const note = ideaText(idea);
-        const images = idea.images?.map(image => image.name).join('、');
-        return `- **${idea.title}**${note ? ` — ${note}` : ''}${images ? `\n  附图：${images}` : ''}`;
-      }).join('\n')}`,
-      context.sources.length && `## 关联资料\n\n${context.sources.map(source => `- ${source.title}${source.url ? ` (${source.url})` : ''}${source.notes ? ` — ${source.notes}` : ''}`).join('\n')}`,
-      review && `## 版本评分\n\n${Research.dimensions.map(dimension => `- ${dimension.label} ${review.scores[dimension.id]} / 5`).join('\n')}\n\n${review.notes}`,
-    ].filter(Boolean).join('\n\n');
-    download(`${version.title.replace(/[<>:"/\\|?*]/g, '_').slice(0, 60)}-v${version.number}.md`, markdown, 'text/markdown;charset=utf-8');
+    download(`${AssetFiles.segment(version.title.slice(0, 70))}-v${version.number}.md`, Catalog.document('products', version, product), 'text/markdown;charset=utf-8');
+  }
+
+  function exportAssetDocument(type, key) {
+    const entry = byId(type, key);
+    if (!entry) throw new Error('找不到这条记录。');
+    download(`${AssetFiles.segment(entry.title.slice(0, 70))}.md`, Catalog.document(type, entry), 'text/markdown;charset=utf-8');
+  }
+
+  async function exportAssetZip({ type, id: key, version }) {
+    const { title, rows } = Catalog.packPlan(state.data, type, key, version);
+    const keys = rows.filter(row => row.key).map(row => row.key);
+    const { files } = await WorkspaceStore.readAttachments(keys);
+    const entries = Object.create(null);
+    const encoded = new TextEncoder();
+    let size = 0;
+    for (const row of rows) {
+      const blob = row.key ? files.get(row.key) : null;
+      if (row.key && !blob) throw new Error('部分原件已被移除，请刷新工作区后重试。');
+      const text = blob ? null : encoded.encode(row.text);
+      size += blob ? blob.size : text.length;
+      if (size > AssetFiles.maxTotal) throw new Error('此包超过 250 MB。可以分文件夹或分版本导出。');
+      entries[row.path] = blob ? [new Uint8Array(await blob.arrayBuffer()), { level: 0 }] : text;
+    }
+    download(`${title}.zip`, await AssetFiles.zip(entries), 'application/zip');
   }
 
   function reseed(versionKey) {
     const { product, version } = activeProduct(versionKey);
-    showCapture(`${version.title}\n\n${version.summary}`, { productId: product.id, versionId: version.id, title: version.title }, version.context.sources.map(source => source.id).filter(key => byId('sources', key)));
+    showCapture(`${version.title}\n\n${version.summary}`, { productId: product.id, versionId: version.id, title: version.title }, version.context.sources.map(source => source.id).filter(key => byId('sources', key)), product.folderId);
   }
 
   async function exportBackup() {
-    const { data, files } = await WorkspaceStore.readImages();
+    const { data, files } = await WorkspaceStore.readAttachments();
     const imageFiles = Object.create(null);
-    for (const key of Research.imageIds(data)) {
+    const documentFiles = Object.create(null);
+    for (const key of Research.attachmentKeys(data)) {
       const blob = files.get(key);
-      if (!blob) throw new Error('备份所需的图片缺失，请刷新后重试。');
-      imageFiles[key] = await ImageNotes.encode(blob);
+      if (!blob) throw new Error('备份所需的原件缺失，请刷新后重试。');
+      if (key.startsWith('image:')) imageFiles[key.slice(6)] = await ImageNotes.encode(blob);
+      else documentFiles[key.slice(5)] = await AssetFiles.encode(blob);
     }
-    const backup = files.size ? { ...data, imageFiles } : data;
+    const backup = files.size ? { ...data, imageFiles, documentFiles } : data;
     download(`思屿备份-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(backup, null, 2), 'application/json');
   }
 
@@ -1292,9 +1587,13 @@
     try {
       const backup = JSON.parse(await file.text());
       incoming = Research.backupData(backup);
-      for (const key of Research.imageIds(incoming)) files.set(key, await ImageNotes.decode(backup.imageFiles?.[key]));
-    } catch { throw new Error('无法读取这个备份。请选择包含完整图片的思屿 JSON 备份。'); }
-    confirm('恢复工作区', `备份包含 ${incoming.ideas.length} 条想法、${incoming.sources.length} 份资料和 ${incoming.products.length} 份产物${files.size ? `，附有 ${files.size} 张图片` : ''}。恢复会替换此浏览器里的工作区数据。`, async () => {
+      for (const key of Research.attachmentKeys(incoming)) {
+        const blob = key.startsWith('image:') ? await ImageNotes.decode(backup.imageFiles?.[key.slice(6)])
+          : await AssetFiles.decode(backup.documentFiles?.[key.slice(5)]);
+        files.set(key, blob);
+      }
+    } catch { throw new Error('无法读取这个备份。请选择包含完整附件的思屿 JSON 备份。'); }
+    confirm('恢复工作区', `备份包含 ${incoming.folders.length} 个文件夹、${incoming.ideas.length} 条想法、${incoming.sources.length} 份资料和 ${incoming.products.length} 份产物${files.size ? `，附有 ${files.size} 个原件` : ''}。恢复会替换此浏览器里的工作区数据。`, async () => {
       await save(() => incoming, files);
       state.ideaFilter = { q: '', kind: '', tag: '' };
       state.sourceFilter = { q: '', kind: '' };
@@ -1404,11 +1703,40 @@
   const actions = {
     search: showSearch,
     'jump-capture': jumpCapture,
-    'new-idea': () => showCapture(),
+    'new-idea': () => showCapture('', null, [], state.route[0] === 'folders' ? state.route[1] : ''),
     'new-source': () => showSource(),
+    'new-product': () => showDraftEditor(),
+    'new-folder': control => showFolderEditor('', control.dataset.parent),
+    'edit-folder': control => showFolderEditor(control.dataset.id),
+    'assign-folder': control => showAssignFolder(control.dataset.id),
+    'delete-folder': control => deleteFolder(control.dataset.id),
+    'move-asset': control => showMoveAsset(control.dataset.type, control.dataset.id),
+    'asset-md': control => exportAssetDocument(control.dataset.type, control.dataset.id),
+    'asset-zip': control => whileBusy(control, '正在打包…', () => exportAssetZip(control.dataset)),
     'edit-source': control => { const source = byId('sources', control.dataset.id); if (source) showSource(source); },
     'search-source': control => openSearchSource(control.dataset.id),
     'pick-text-file': () => $('#source-file')?.click(),
+    'pick-files': control => $('[data-document-input]', control.closest('form')).click(),
+    'pick-directory': control => $('[data-directory-input]', control.closest('form')).click(),
+    'preview-file': control => { void previewFile(control).catch(fail); },
+    'remove-file': control => {
+      const form = control.closest('form');
+      const draft = documentDraft(form);
+      if ($('button[type="submit"]', form)?.dataset.busy) return;
+      draft.items = draft.items.filter(file => file.id !== control.dataset.id);
+      draft.files.delete(`file:${control.dataset.id}`);
+      draft.error = '';
+      updateDocuments(form, draft);
+      $('[data-action="pick-files"]', form)?.focus();
+    },
+    'paste-excerpt': () => {
+      const { field, text } = fileExcerpt || {};
+      if (!field?.isConnected) return;
+      field.value = [field.value, text].filter(Boolean).join('\n\n').slice(0, field.maxLength);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      imageDialog.close();
+      field.focus();
+    },
     'pick-images': control => $('[data-image-input]', control.closest(imageForm)).click(),
     'preview-image': control => { void previewImage(control).catch(fail); },
     'remove-image': removeImage,
@@ -1434,7 +1762,7 @@
     'add-section': control => {
       const form = control.closest('form');
       const list = $('.manual-sections', form);
-      list.insertAdjacentHTML('beforeend', draftSection({ title: '', text: '' }, true));
+      list.insertAdjacentHTML('beforeend', draftSection({ title: '', text: '' }));
       updateDraftSections(form);
       $('input', list.lastElementChild).focus();
     },
@@ -1456,6 +1784,7 @@
     quick: ['正在保存…', submitCapture], capture: ['正在保存…', submitCapture], source: ['正在保存…', submitSource],
     'edit-idea': ['正在保存…', submitIdea], compose: ['正在生成…', form => compose(form)], review: ['正在保存…', submitReview],
     'edit-draft': ['正在保存…', submitDraftEdit],
+    folder: ['正在保存…', submitFolder], 'assign-folder': ['正在移动…', submitMove], 'move-asset': ['正在移动…', submitMove],
     iterate: ['正在迭代…', form => {
       const { product, version } = versionFromForm(form);
       return compose(form, version, product.id);
@@ -1516,7 +1845,7 @@
   });
 
   document.addEventListener('dragover', event => {
-    const zone = event.target.closest('.image-form');
+    const zone = event.target.closest('.image-form, .file-editor');
     if (!zone || !event.dataTransfer?.types.includes('Files')) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'copy';
@@ -1524,18 +1853,21 @@
   });
 
   document.addEventListener('dragleave', event => {
-    const zone = event.target.closest('.image-form');
+    const zone = event.target.closest('.image-form, .file-editor');
     if (zone && !zone.contains(event.relatedTarget)) zone.classList.remove('image-dragging');
   });
 
   document.addEventListener('drop', event => {
-    const zone = event.target.closest('.image-form');
+    const zone = event.target.closest('.image-form, .file-editor');
     if (!zone) return;
     zone.classList.remove('image-dragging');
     const files = Array.from(event.dataTransfer?.files || []);
     if (!files.length) return;
     event.preventDefault();
-    void addImages(zone.closest(imageForm), files).catch(fail);
+    const form = zone.closest('form');
+    const pictures = zone.classList.contains('file-editor') ? [] : files.filter(file => /image\/(png|jpeg|webp|gif)$/i.test(file.type));
+    if (pictures.length) void addImages(form, pictures).catch(fail);
+    addDocuments(form, files.filter(file => !pictures.includes(file)));
   });
 
   document.addEventListener('input', event => {
@@ -1547,6 +1879,9 @@
       $(`[data-count="${scope}"]`).textContent = `${target.value.length} / 12000`;
     }
     if (target.dataset.filter && target.tagName === 'INPUT') setFilter(target.dataset.filter, target.value);
+    if (target.hasAttribute('data-folder-search')) {
+      for (const row of all('[data-asset-search]', target.form)) row.hidden = !includesQuery(target.value, row.dataset.assetSearch);
+    }
     if (target.dataset.lab === 'direction') state.lab.direction = target.value;
     if (target.id === 'global-search') $('#search-results').innerHTML = searchResults(target.value);
   });
@@ -1558,6 +1893,15 @@
       const files = Array.from(target.files);
       target.value = '';
       try { await addImages(target.form, files); } catch (error) { fail(error); }
+    }
+    if (target.matches('[data-document-input], [data-directory-input]')) {
+      const files = Array.from(target.files);
+      target.value = '';
+      try { addDocuments(target.form, files); } catch (error) { fail(error); }
+    }
+    if (target.name === 'folderId') {
+      if (target.form?.dataset.form === 'capture') state.capture.folderId = target.value;
+      if (target.form?.dataset.form === 'compose') state.lab.folderId = target.value;
     }
     if (target.dataset.filter && target.tagName === 'SELECT') setFilter(target.dataset.filter, target.value);
     if (target.dataset.auto) state[target.dataset.auto].auto = target.checked;
@@ -1630,8 +1974,7 @@
   });
   imageDialog.addEventListener('close', () => {
     if (imageDialog.open) return;
-    URL.revokeObjectURL(openImageUrl);
-    openImageUrl = undefined;
+    closePreview();
     imageDialog.replaceChildren();
   });
   window.addEventListener('resize', drawHero);
