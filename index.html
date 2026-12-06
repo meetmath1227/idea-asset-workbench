@@ -1,0 +1,1141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>思想资产 · 递归演化工作台</title>
+<style>
+  :root{
+    --bg:#f5f6f8; --panel:#ffffff; --ink:#1d2330; --sub:#68718a; --line:#e5e8ef;
+    --brand:#3b5bdb; --brand-soft:#eef2ff; --teal:#0f9b8e; --teal-soft:#e7f7f4;
+    --amber:#b7791f; --amber-soft:#fff6e5; --rose:#c2395b; --rose-soft:#fceef2;
+    --purple:#7048c4; --purple-soft:#f2edfc; --radius:12px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.6}
+  img{max-width:100%;height:auto}
+  .wrap{max-width:1160px;margin:0 auto;padding:26px 20px 64px}
+  .hero{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+  .hero h1{font-size:26px;margin:0 0 6px;font-weight:650;letter-spacing:.3px}
+  .hero p{margin:0;color:var(--sub);font-size:13.5px;max-width:760px}
+  .flow{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .flow span{font-size:12px;color:var(--brand);background:var(--brand-soft);border-radius:20px;padding:3px 11px}
+  .flow i{font-style:normal;color:var(--sub);align-self:center;font-size:12px}
+  .btn{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:9px;padding:8px 13px;font-size:13px;cursor:pointer;transition:.15s}
+  .btn:hover{border-color:var(--brand);color:var(--brand)}
+  .btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+  .btn.primary:hover{opacity:.9;color:#fff}
+  .btn.teal{background:var(--teal);border-color:var(--teal);color:#fff}
+  .btn.teal:hover{opacity:.9;color:#fff}
+  .btn.purple{background:var(--purple);border-color:var(--purple);color:#fff}
+  .btn.purple:hover{opacity:.9;color:#fff}
+  .btn:disabled{opacity:.55;cursor:not-allowed}
+  .btn.sm{padding:5px 9px;font-size:12px}
+  .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:18px}
+  .tab{border:0;background:none;color:var(--sub);padding:10px 18px;font-size:14px;cursor:pointer;border-bottom:2px solid transparent;font-weight:500}
+  .tab.active{color:var(--brand);border-bottom-color:var(--brand)}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+  .stat b{display:block;font-size:28px;line-height:1.2;font-weight:650}
+  .stat span{font-size:12px;color:var(--sub)}
+  .stat.s0 b{color:var(--brand)} .stat.s1 b{color:var(--teal)} .stat.s2 b{color:var(--purple)} .stat.s3 b{color:var(--amber)}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px;margin-bottom:18px}
+  .panel h2{font-size:15px;margin:0 0 14px;font-weight:600}
+  .panel h2 small{font-weight:400;color:var(--sub);font-size:12px;margin-left:8px}
+  .grid-form{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+  .field{display:flex;flex-direction:column;gap:6px}
+  .field.full{grid-column:1/-1}
+  label{font-size:12px;color:var(--sub);font-weight:500}
+  input[type=text],input[type=number],input[type=date],input[type=search],select,textarea{
+    width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font-size:13px;background:#fff;color:var(--ink);font-family:inherit}
+  textarea{resize:vertical;min-height:70px}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px rgba(59,91,219,.1)}
+  .checks{display:flex;flex-wrap:wrap;gap:8px 14px;padding:4px 0}
+  .checks label{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--ink);cursor:pointer}
+  .checks input{width:auto}
+  input[type=file]{padding:8px;font-size:12px}
+  .file-preview{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .preview-item{width:74px;position:relative;text-align:center}
+  .preview-item img{width:74px;height:74px;object-fit:cover;border-radius:7px;border:1px solid var(--line)}
+  .preview-item span{display:block;font-size:10px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+  .preview-rm{position:absolute;top:-6px;right:-6px;width:19px;height:19px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--rose);font-size:13px;line-height:1;cursor:pointer;padding:0}
+  .form-actions{grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .hint{font-size:12px;color:var(--sub)}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+  .toolbar .search{flex:1 1 220px;min-width:180px}
+  .toolbar select{max-width:160px}
+  .cards{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px 17px;display:flex;flex-direction:column;gap:10px}
+  .card.product{border-left:3px solid var(--purple)}
+  .card-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+  .card-title{font-size:14.5px;font-weight:600;margin:0;word-break:break-word}
+  .badges{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+  .badge{font-size:11px;border-radius:20px;padding:2px 8px;white-space:nowrap}
+  .badge.kind{background:var(--brand-soft);color:var(--brand)}
+  .badge.phase{background:#f0f1f4;color:var(--sub)}
+  .badge.layer-m{background:var(--teal-soft);color:var(--teal)}
+  .badge.layer-c{background:var(--purple-soft);color:var(--purple)}
+  .badge.gen{background:var(--amber-soft);color:var(--amber)}
+  .tag{font-size:11px;background:var(--teal-soft);color:var(--teal);border-radius:5px;padding:2px 7px}
+  .tag.topic{background:var(--purple-soft);color:var(--purple)}
+  .card-tags{display:flex;gap:5px;flex-wrap:wrap}
+  .card-excerpt{font-size:13px;margin:0;color:var(--ink);white-space:pre-wrap;word-break:break-word;max-height:150px;overflow:auto}
+  .card-images{display:flex;gap:6px;flex-wrap:wrap}
+  .card-images img{width:70px;height:70px;object-fit:cover;border-radius:7px;border:1px solid var(--line);cursor:zoom-in;display:block}
+  .ai-block{background:#fafbfe;border:1px dashed var(--line);border-radius:9px;padding:10px 11px}
+  .ai-block .lbl{font-size:11px;color:var(--teal);font-weight:600;margin-bottom:5px}
+  .card-ai{font-size:12.5px;color:#374151;white-space:pre-wrap;word-break:break-word;max-height:180px;overflow:auto}
+  .card-ai.empty{color:var(--sub);font-style:italic}
+  .lineage{font-size:11.5px;color:var(--purple);background:var(--purple-soft);border-radius:7px;padding:6px 9px;word-break:break-all}
+  .card-meta{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--sub);border-top:1px solid var(--line);padding-top:8px}
+  .card-links{font-size:11px;color:var(--sub);word-break:break-all}
+  .card-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .state-box{margin-left:auto;display:flex;align-items:center;gap:5px;font-size:11px;color:var(--sub)}
+  .state-box select{width:auto;padding:5px 7px;font-size:12px}
+  .stars{display:flex;gap:2px;align-items:center}
+  .star{border:0;background:none;padding:0 2px;font-size:19px;line-height:1;cursor:pointer;color:#c8ccd6}
+  .star.on{color:var(--amber)}
+  .star:hover{color:var(--amber)}
+  .score-note{display:flex;gap:6px;margin-top:2px}
+  .score-note input{flex:1;font-size:12px;padding:6px 8px}
+  .notice{padding:11px 13px;border-radius:9px;font-size:13px;margin-bottom:14px;display:none}
+  .notice.show{display:block}
+  .notice.ok{background:var(--teal-soft);color:var(--teal)}
+  .notice.err{background:var(--rose-soft);color:var(--rose)}
+  .state-msg{text-align:center;color:var(--sub);font-size:13px;padding:36px 10px;display:none}
+  .state-msg.show{display:block}
+  .toast{position:absolute;left:50%;transform:translateX(-50%);top:16px;background:var(--ink);color:#fff;padding:10px 18px;border-radius:9px;font-size:13px;z-index:50;display:none;box-shadow:0 8px 24px rgba(0,0,0,.15)}
+  .toast.show{display:block}
+  .guide{font-size:12px;color:var(--sub);line-height:1.85}
+  .guide b{color:var(--ink);font-weight:600}
+  .guide ol{margin:6px 0 0;padding-left:20px}
+  .guide .core{background:var(--brand-soft);border-radius:8px;padding:10px 13px;margin-bottom:10px;color:var(--brand)}
+  @media (max-width:760px){
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .grid-form{grid-template-columns:1fr}
+    .cards{grid-template-columns:1fr}
+    .hero h1{font-size:22px}
+  }
+</style>
+</head>
+<body>
+<div id="toast" class="toast"></div>
+<div class="wrap">
+  <div class="hero">
+    <div>
+      <h1>思想资产 · 递归演化工作台</h1>
+      <p>物质层的文献资料与意识层的思想增量共同沉淀为资产；AI 加工成产物，产物经评分筛选后再迭代出下一代，循环往复、越积越厚。</p>
+      <p style="font-size:11px;color:var(--teal);margin-top:4px">独立版 · 数据保存在本机浏览器（IndexedDB），换设备或清缓存不会自动同步，请用下方「导出备份 / 导入备份」迁移。</p>
+      <div class="flow">
+        <span>物质 / 意识采集</span><i>→</i><span>资产库</span><i>→</i><span>AI 加工重组</span><i>→</i><span>产物库</span><i>→</i><span>评分迭代</span><i>↺</i><span>回流补证</span>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="btn teal" id="btnBatchProcess">复制待加工批次</button>
+      <button type="button" class="btn" id="btnBatchIntegrate">复制整合指令</button>
+      <button type="button" class="btn purple" id="btnBatchIterate">复制可迭代批次</button>
+      <button type="button" class="btn" id="btnExport">导出备份</button>
+      <button type="button" class="btn" id="btnImport">导入备份</button>
+      <input type="file" id="importFile" accept="application/json,.json" style="display:none">
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button type="button" class="tab active" data-view="assets">思想资产 <span id="tabAssetCount">·</span></button>
+    <button type="button" class="tab" data-view="products">演化产物 <span id="tabProdCount">·</span></button>
+  </div>
+
+  <div id="notice" class="notice"></div>
+
+  <!-- ============ 资产视图 ============ -->
+  <div id="viewAssets">
+    <div class="stats">
+      <div class="stat s0"><b data-sp-bindable="database" data-sp-database-id="zZY97IIY2oFWHMbQobLOHo" id="statTotal">–</b><span>资产总数</span></div>
+      <div class="stat s1"><b data-sp-bindable="database" data-sp-database-id="zZY97IIY2oFWHMbQobLOHo" id="statMatter">–</b><span>物质层锚点</span></div>
+      <div class="stat s2"><b data-sp-bindable="database" data-sp-database-id="zZY97IIY2oFWHMbQobLOHo" id="statMind">–</b><span>意识层想法</span></div>
+      <div class="stat s3"><b data-sp-bindable="database" data-sp-database-id="zZY97IIY2oFWHMbQobLOHo" id="statPending">–</b><span>待加工</span></div>
+    </div>
+
+    <div class="panel">
+      <h2>快速采集 <small>一句话也行——挑重要的记下来，主题打标与关联交给 AI</small></h2>
+      <form id="captureForm">
+        <div class="grid-form">
+          <div class="field full">
+            <label for="f-title">标题</label>
+            <input type="text" id="f-title" name="title" placeholder="一句话概括这条资产" required>
+          </div>
+          <div class="field">
+            <label for="f-layer">层级</label>
+            <select id="f-layer" name="layer"><option value="">请选择</option></select>
+          </div>
+          <div class="field">
+            <label for="f-kind">类型</label>
+            <select id="f-kind" name="kind"><option value="">请选择</option></select>
+          </div>
+          <div class="field full">
+            <label>领域（可多选）</label>
+            <div class="checks" id="domainChecks"><input type="checkbox" name="domain" value="" hidden></div>
+          </div>
+          <div class="field full">
+            <label>AI 主题标签（可多选 · 也可用「复制加工指令」让 AI 补全）</label>
+            <div class="checks" id="topicChecks"><input type="checkbox" name="tag" value="" hidden></div>
+          </div>
+          <div class="field full">
+            <label for="f-excerpt">原文摘录 / 原始想法</label>
+            <textarea id="f-excerpt" name="excerpt" placeholder="尽量保留原话或原始语境，AI 加工时会用到"></textarea>
+          </div>
+          <div class="field">
+            <label for="f-source">来源</label>
+            <input type="text" id="f-source" name="source" placeholder="论文 / 书 / 对话 / 链接">
+          </div>
+          <div class="field">
+            <label for="f-links">关联资产 / 文献 ID</label>
+            <input type="text" id="f-links" name="links" placeholder="可填资产标题或文献标识，多个用逗号分隔">
+          </div>
+          <div class="field">
+            <label for="f-score">价值评分（1–5）</label>
+            <input type="number" id="f-score" name="score" min="1" max="5" step="1" placeholder="5">
+          </div>
+          <div class="field">
+            <label for="f-collected">采集日期</label>
+            <input type="date" id="f-collected" name="collected">
+          </div>
+          <div class="field full">
+            <label for="f-attachment">图片附件（可选 · 单张≤10MB · 可多选）</label>
+            <input type="file" id="f-attachment" name="attachment" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp,image/svg+xml,image/heic,image/heif,image/tiff" multiple>
+            <div class="file-preview" id="filePreview"></div>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn primary" id="submitBtn">存入资产库</button>
+            <span class="hint">物质层放文献/数据/手稿；意识层放疑问/类比/猜想。</span>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h2>资产浏览 <small>按层级、状态、类型、领域筛选；点指令按钮把素材送回 AI</small></h2>
+      <div class="toolbar">
+        <input type="search" class="search" id="q" placeholder="搜索标题 / 摘录 / 加工稿">
+        <select id="fLayerFilter"><option value="">全部层级</option></select>
+        <select id="fPhase"><option value="">全部状态</option></select>
+        <select id="fKind"><option value="">全部类型</option></select>
+        <select id="fDomain"><option value="">全部领域</option></select>
+        <button type="button" class="btn" id="btnReset">重置</button>
+      </div>
+      <div id="loading" class="state-msg">正在加载资产…</div>
+      <div id="empty" class="state-msg">暂无资产。先在上面采一条试试。</div>
+      <div id="noMatch" class="state-msg">没有符合条件的资产。</div>
+      <div class="cards" id="cards"></div>
+    </div>
+  </div>
+
+  <!-- ============ 产物视图 ============ -->
+  <div id="viewProducts" style="display:none">
+    <div class="stats">
+      <div class="stat s0"><b data-sp-bindable="database" data-sp-database-id="YeetmPNAtyJN6qJODLhN0J" id="statProdTotal">–</b><span>产物总数</span></div>
+      <div class="stat s2"><b data-sp-bindable="database" data-sp-database-id="YeetmPNAtyJN6qJODLhN0J" id="statMaxGen">–</b><span>最深代际</span></div>
+      <div class="stat s1"><b data-sp-bindable="database" data-sp-database-id="YeetmPNAtyJN6qJODLhN0J" id="statAvgScore">–</b><span>平均评分</span></div>
+      <div class="stat s3"><b data-sp-bindable="database" data-sp-database-id="YeetmPNAtyJN6qJODLhN0J" id="statIterable">–</b><span>可迭代 / 高分</span></div>
+    </div>
+
+    <div class="panel">
+      <h2>登记 AI 产物 <small>把对话里生成的加工稿 / 综述 / 新解粘贴入库，带上血缘</small></h2>
+      <form id="productForm">
+        <div class="grid-form">
+          <div class="field full">
+            <label for="p-title">产物标题</label>
+            <input type="text" id="p-title" name="ptitle" placeholder="给这一代产物起个名字" required>
+          </div>
+          <div class="field">
+            <label for="p-type">产物类型</label>
+            <select id="p-type" name="ptype"><option value="">请选择</option></select>
+          </div>
+          <div class="field">
+            <label for="p-gen">代际</label>
+            <input type="number" id="p-gen" name="pgen" min="1" step="1" placeholder="1">
+          </div>
+          <div class="field">
+            <label for="p-parent">父产物 ID</label>
+            <input type="text" id="p-parent" name="pparent" placeholder="迭代自哪一条产物（首代留空）">
+          </div>
+          <div class="field">
+            <label for="p-source">来源资产 ID</label>
+            <input type="text" id="p-source" name="psource" placeholder="由哪些资产生成，多个用逗号分隔">
+          </div>
+          <div class="field full">
+            <label for="p-body">正文</label>
+            <textarea id="p-body" name="pbody" style="min-height:120px" placeholder="粘贴 AI 生成的完整正文"></textarea>
+          </div>
+          <div class="field full">
+            <label>主题标签（可多选）</label>
+            <div class="checks" id="pTopicChecks"><input type="checkbox" name="ptag" value="" hidden></div>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn purple" id="pSubmitBtn">登记产物</button>
+            <span class="hint">登记后可在下方打星评分；高分产物点「复制迭代指令」生成下一代。</span>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h2>产物演化流 <small>评分筛选 → 迭代下一代 → 血缘延续，形成递归</small></h2>
+      <div class="toolbar">
+        <input type="search" class="search" id="pq" placeholder="搜索产物标题 / 正文 / 备注">
+        <select id="pTypeFilter"><option value="">全部类型</option></select>
+        <select id="pStatusFilter"><option value="">全部状态</option></select>
+        <select id="pGenFilter"><option value="">全部代际</option></select>
+        <button type="button" class="btn" id="pReset">重置</button>
+      </div>
+      <div id="pLoading" class="state-msg">正在加载产物…</div>
+      <div id="pEmpty" class="state-msg">暂无产物。先在资产上点「复制加工指令」，把生成结果登记进来。</div>
+      <div id="pNoMatch" class="state-msg">没有符合条件的产物。</div>
+      <div class="cards" id="pCards"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>这套系统怎么产生复利</h2>
+    <div class="guide">
+      <div class="core">核心机制：物质层（文献/数据/手稿）是确定性的公共锚点，意识层（疑问/类比/猜想）是个性化增量。两者递归——读资料触发想法，想法驱动补证新资料。AI 产出的产品独立沉淀、可评分、可迭代，让"学术直觉"变成可积累的工程能力。</div>
+      <ol>
+        <li><b>采集</b>：人工只挑重要的记下，纸质笔记、论文截图、聊天截图可作为图片附件一起存；物质层与意识层分开标注。</li>
+        <li><b>加工</b>：点资产卡片「复制加工指令」，把原文粘到对话里，我整理成结构化文档（含主题标签与关联建议），你把结果登记为产物。</li>
+        <li><b>重组</b>：勾选多条资产点「复制整合指令」，我按共同主题聚合成有新结构的新文章——这是远距离知识关联的原创来源。</li>
+        <li><b>评分迭代</b>：给产物打 1–5 星并写备注；高分产物点「复制迭代指令」，我基于它和血缘链生成下一代新解，登记时填父产物 ID，血缘自动连起来。</li>
+        <li><b>递归累积</b>：新解反过来驱动你重读旧文献、补充新资料，回到第 1 步。时间越久，资产越厚。</li>
+      </ol>
+    </div>
+  </div>
+</div>
+
+<template id="cardTpl">
+  <article class="card">
+    <div class="card-head">
+      <h3 class="card-title asset-title"></h3>
+      <div class="badges"><span class="badge kind asset-kind"></span><span class="badge phase asset-phase"></span><span class="badge asset-layer"></span></div>
+    </div>
+    <div class="card-tags asset-domain"></div>
+    <div class="card-tags asset-topics"></div>
+    <p class="card-excerpt asset-excerpt"></p>
+    <div class="card-images asset-images"></div>
+    <div class="ai-block"><div class="lbl">AI 加工稿</div><div class="card-ai asset-ai"></div></div>
+    <div class="card-links asset-links"></div>
+    <div class="card-meta"><span class="asset-source"></span><span class="asset-score"></span><span class="asset-date"></span></div>
+    <div class="card-actions">
+      <button type="button" class="btn sm btn-copy">复制加工指令</button>
+      <button type="button" class="btn sm btn-integrate">加入整合</button>
+      <div class="state-box"><span>状态</span><select class="phase-select"></select></div>
+    </div>
+  </article>
+</template>
+
+<template id="pCardTpl">
+  <article class="card product">
+    <div class="card-head">
+      <h3 class="card-title product-title"></h3>
+      <div class="badges"><span class="badge kind product-type"></span><span class="badge gen product-gen"></span><span class="badge phase product-status"></span></div>
+    </div>
+    <div class="lineage product-lineage"></div>
+    <div class="card-tags product-tags"></div>
+    <div class="ai-block"><div class="lbl">产物正文</div><div class="card-ai product-body"></div></div>
+    <div class="product-note"></div>
+    <div class="score-note">
+      <input type="text" class="note-input" placeholder="评分备注：好在哪 / 哪里还能深挖">
+      <button type="button" class="btn sm btn-note">存备注</button>
+    </div>
+    <div class="card-meta"><span class="product-parent"></span><span class="product-source"></span><span class="product-date"></span></div>
+    <div class="card-actions">
+      <div class="stars product-stars"></div>
+      <button type="button" class="btn sm purple btn-iterate">复制迭代指令</button>
+      <div class="state-box"><span>状态</span><select class="p-status-select"></select></div>
+    </div>
+  </article>
+</template>
+
+<script>
+/* ===== 本地存储适配层：与 WorkBuddy database SDK 同签名，数据存 IndexedDB ===== */
+var LocalDB = (function(){
+  var DB_NAME='idea_asset_local_v1';
+  var STORE='tables';
+  var SCHEMAS={};
+  SCHEMAS['zZY97IIY2oFWHMbQobLOHo']={properties:[
+    {name:'类型',type:'select',config:{options:[
+      {text:'观点',id:'a1b2c3d4e5f6g7h8'},{text:'灵感',id:'b2c3d4e5f6g7h8i9'},{text:'摘录',id:'c3d4e5f6g7h8i9j0'},
+      {text:'疑问',id:'d4e5f6g7h8i9j0k1'},{text:'方法',id:'e5f6g7h8i9j0k1l2'},{text:'综述',id:'f6g7h8i9j0k1l2m3'}
+    ]}},
+    {name:'状态',type:'select',config:{options:[
+      {text:'待加工',id:'s1t2a3t4u5s6e7d8'},{text:'已加工',id:'p1r2o3c4e5s6s7e8'},{text:'已整合',id:'i1n2t3e4g5r6a7t8'},{text:'归档',id:'a1r2c3h4i5v6e7d8'}
+    ]}},
+    {name:'领域',type:'multi_select',config:{options:[
+      {text:'数学研究',id:'m1a2t3h4r5e6s7e8'},{text:'工程技术',id:'e1n2g3i4n5e6e7r8'},{text:'写作表达',id:'w1r2i3t4i5n6g7e8'},
+      {text:'工具方法',id:'t1o2o3l4s5m6e7t8'},{text:'跨学科',id:'c1r2o3s4s5t6e7m8'},{text:'生活随感',id:'l1i2f3e4n5o6t7e8'}
+    ]}},
+    {name:'层级',type:'select',config:{options:[
+      {text:'物质层',id:'lv1a2b3c4d5e6f7g'},{text:'意识层',id:'lv2b3c4d5e6f7g8'}
+    ]}},
+    {name:'AI主题标签',type:'multi_select',config:{options:[
+      {text:'证明边界',id:'tg1a2b3c4d5e6f7'},{text:'跨领域类比',id:'tg2b3c4d5e6f7g'},{text:'概念推广',id:'tg3c4d5e6f7g8'},
+      {text:'反例质疑',id:'tg4d5e6f7g8h'},{text:'方法迁移',id:'tg5d5e6f7g8h'},{text:'待深挖',id:'tg6d5e6f7g8h'}
+    ]}}
+  ]};
+  SCHEMAS['YeetmPNAtyJN6qJODLhN0J']={properties:[
+    {name:'产物类型',type:'select',config:{options:[
+      {text:'加工稿',id:'pt1a2b3c4d5e6f7g'},{text:'整合综述',id:'pt2b3c4d5e6f7g8'},{text:'迭代新解',id:'pt3c4d5e6f7g8h9'},{text:'新猜想',id:'pt4d5e6f7g8h9i0'}
+    ]}},
+    {name:'主题标签',type:'multi_select',config:{options:[
+      {text:'数学研究',id:'tm1a2b3c4d5e6f7'},{text:'工程技术',id:'tm2b3c4d5e6f7g'},{text:'写作表达',id:'tm3c4d5e6f7g8'},
+      {text:'工具方法',id:'tm4d5e6f7g8h'},{text:'跨学科',id:'tm5d5e6f7g8h'},{text:'生活随感',id:'tm6d5e6f7g8h'}
+    ]}},
+    {name:'状态',type:'select',config:{options:[
+      {text:'待评分',id:'ps1a2b3c4d5e6f7'},{text:'已评分',id:'ps2b3c4d5e6f7g'},{text:'可迭代',id:'ps3c4d5e6f7g8'},{text:'已归档',id:'ps4d5e6f7g8h'}
+    ]}}
+  ]};
+
+  function open(){
+    return new Promise(function(res,rej){
+      if(!window.indexedDB){ rej(new Error('浏览器不支持 IndexedDB')); return; }
+      var req;
+      try{ req=indexedDB.open(DB_NAME,1); }catch(e){ rej(e); return; }
+      req.onupgradeneeded=function(){ var d=req.result; if(!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE); };
+      req.onsuccess=function(){
+        var d=req.result;
+        if(!d.objectStoreNames.contains(STORE)){
+          var v=d.version+1; d.close();
+          try{
+            var r2=indexedDB.open(DB_NAME,v);
+            r2.onupgradeneeded=function(){ var d2=r2.result; if(!d2.objectStoreNames.contains(STORE)) d2.createObjectStore(STORE); };
+            r2.onsuccess=function(){ res(r2.result); };
+            r2.onerror=function(){ rej(r2.error); };
+            r2.onblocked=function(){ rej(new Error('blocked')); };
+          }catch(e){ rej(e); }
+          return;
+        }
+        res(d);
+      };
+      req.onerror=function(){ rej(req.error); };
+      req.onblocked=function(){ rej(new Error('blocked')); };
+    });
+  }
+  function txRead(dbid){
+    return open().then(function(d){
+      return new Promise(function(res,rej){
+        try{ var tx=d.transaction(STORE,'readonly'), st=tx.objectStore(STORE), rq=st.get(dbid);
+          rq.onsuccess=function(){ res(rq.result||[]); }; rq.onerror=function(){ rej(rq.error); };
+        }catch(e){ rej(e); }
+      });
+    });
+  }
+  function txWrite(dbid,rows){
+    return open().then(function(d){
+      return new Promise(function(res,rej){
+        try{ var tx=d.transaction(STORE,'readwrite'), st=tx.objectStore(STORE); st.put(rows,dbid);
+          tx.oncomplete=function(){ res(); }; tx.onerror=function(){ rej(tx.error); }; tx.onabort=function(){ rej(tx.error); };
+        }catch(e){ rej(e); }
+      });
+    });
+  }
+  function unwrap(props){
+    var out={};
+    for(var k in props){
+      var v=props[k];
+      if(!v||typeof v!=='object'){ out[k]=v; continue; }
+      if('image' in v){ out[k]=(v.image&&v.image.images)||[]; }
+      else if('attachment' in v){ out[k]=v.attachment||[]; }
+      else { var ks=Object.keys(v); out[k]=v[ks[0]]; }
+    }
+    return out;
+  }
+  function newId(){ return 'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,10); }
+  function sortVal(v){ if(v==null) return ''; if(Object.prototype.toString.call(v)==='[object Array]') return v.join(','); return String(v); }
+  function listeners(){ try{ return JSON.parse(localStorage.getItem('idea_local_listeners')||'[]'); }catch(e){ return []; } }
+
+  return {
+    getSchema:function(p){ return Promise.resolve(SCHEMAS[p.databaseId]||{properties:[]}); },
+    query:function(p){
+      return txRead(p.databaseId).then(function(rows){
+        rows=rows.slice(0);
+        var sorts=p.sorts||[];
+        if(sorts.length){
+          var prop=sorts[0].property, dir=(sorts[0].direction==='ascending')?1:-1;
+          rows.sort(function(a,b){ var x=sortVal(a[prop]), y=sortVal(b[prop]); return (x<y?-1:x>y?1:0)*dir; });
+        }
+        var start=p.startCursor, from=0;
+        if(start){ for(var i=0;i<rows.length;i++){ if(rows[i]._id===start){ from=i+1; break; } } }
+        var size=p.pageSize||50;
+        var page=rows.slice(from,from+size);
+        var next=(from+size<rows.length && page.length)?page[page.length-1]._id:null;
+        return { results:page, nextCursor:next, hasMore:!!next };
+      });
+    },
+    addRecord:function(p){
+      return txRead(p.databaseId).then(function(rows){
+        var rec=unwrap(p.properties||{}); rec._id=newId();
+        rows.push(rec);
+        return txWrite(p.databaseId,rows).then(function(){ return {id:rec._id}; });
+      });
+    },
+    updateRecord:function(p){
+      return txRead(p.databaseId).then(function(rows){
+        var u=unwrap(p.properties||{}), found=false;
+        for(var i=0;i<rows.length;i++){ if(rows[i]._id===p.recordId){ for(var k in u) rows[i][k]=u[k]; found=true; break; } }
+        if(!found) throw new Error('记录不存在: '+p.recordId);
+        return txWrite(p.databaseId,rows).then(function(){ return {id:p.recordId}; });
+      });
+    },
+    deleteRecord:function(p){
+      return txRead(p.databaseId).then(function(rows){
+        var next=rows.filter(function(r){ return r._id!==p.recordId; });
+        return txWrite(p.databaseId,next).then(function(){ return {}; });
+      });
+    },
+    uploadImage:function(p){
+      var mime=p.contentType||'image/png';
+      return Promise.resolve({ url:'data:'+mime+';base64,'+(p.data||'') });
+    },
+    exportAll:function(){
+      return open().then(function(d){
+        return new Promise(function(res,rej){
+          try{ var tx=d.transaction(STORE,'readonly'), st=tx.objectStore(STORE), rq=st.getAll(), rk=st.getAllKeys();
+            var values=null, keys=null;
+            function done(){ if(values&&keys){ var out={}; for(var i=0;i<keys.length;i++) out[keys[i]]=values[i]; res(out); } }
+            rq.onsuccess=function(){ values=rq.result||[]; done(); }; rq.onerror=function(){ rej(rq.error); };
+            rk.onsuccess=function(){ keys=rk.result||[]; done(); }; rk.onerror=function(){ rej(rk.error); };
+          }catch(e){ rej(e); }
+        });
+      });
+    },
+    importAll:function(obj){
+      return open().then(function(d){
+        return new Promise(function(res,rej){
+          try{ var tx=d.transaction(STORE,'readwrite'), st=tx.objectStore(STORE);
+            for(var k in obj){ if(Object.prototype.toString.call(obj[k])==='[object Array]') st.put(obj[k],k); }
+            tx.oncomplete=function(){ res(); }; tx.onerror=function(){ rej(tx.error); }; tx.onabort=function(){ rej(tx.error); };
+          }catch(e){ rej(e); }
+        });
+      });
+    }
+  };
+})();
+
+(function(){
+  var ASSET_DB = 'zZY97IIY2oFWHMbQobLOHo';
+  var PRODUCT_DB = 'YeetmPNAtyJN6qJODLhN0J';
+  var db = LocalDB;
+  if (!db) { var l=document.getElementById('loading'); l.textContent='本地存储初始化失败。'; l.className='state-msg show'; return; }
+
+  var A_OPTS = {};   // 资产表选项
+  var P_OPTS = {};   // 产物表选项
+  var ALL_ASSETS = [];
+  var ALL_PRODUCTS = [];
+  var selectedForIntegrate = [];
+  var CACHE_KEY = 'idea_asset_draft_v2';
+  var P_CACHE_KEY = 'idea_product_draft_v1';
+
+  function $(s){ return document.querySelector(s); }
+  function txt(el, v){ if(el){ el.textContent = (v===null||v===undefined)?'':String(v); } }
+  function mark(el, dbid){ if(el){ el.setAttribute('data-sp-bindable','database'); el.setAttribute('data-sp-database-id',dbid); } }
+  function toast(msg){ var t=$('#toast'); txt(t,msg); t.className='toast show'; setTimeout(function(){ t.className='toast'; },2200); }
+  function notice(msg, type){ var n=$('#notice'); txt(n,msg); n.className='notice show '+type; setTimeout(function(){ n.className='notice'; },3200); }
+  function copyText(s){
+    if (navigator.clipboard && navigator.clipboard.writeText) { return navigator.clipboard.writeText(s); }
+    return new Promise(function(res,rej){ var ta=document.createElement('textarea'); ta.value=s; document.body.appendChild(ta); ta.select(); try{ document.execCommand('copy'); res(); }catch(e){ rej(e); } document.body.removeChild(ta); });
+  }
+  function optText(opts, field, val){
+    var list = opts[field]||[];
+    for (var i=0;i<list.length;i++){ if (list[i].id===val||list[i].text===val) return list[i].text; }
+    return val||'';
+  }
+  function asArray(v){ if (v==null) return []; if (Object.prototype.toString.call(v)==='[object Array]') return v; return [v]; }
+  function byId(rows, id){ for(var i=0;i<rows.length;i++){ if(rows[i]._id===id) return rows[i]; } return null; }
+
+  /* ---------- 图片：IndexedDB 缓存（防登录跳转丢图） ---------- */
+  var IMG_TYPES=['image/png','image/jpeg','image/gif','image/webp','image/bmp','image/svg+xml','image/heic','image/heif','image/tiff'];
+  var IMG_FLAG='sp_img_flag_'+location.pathname;
+  var imgBlobs=[];
+  function fileToBase64(file){
+    return new Promise(function(res,rej){
+      var r=new FileReader();
+      r.onload=function(){ res(String(r.result).split(',')[1]||''); };
+      r.onerror=function(){ rej(new Error('读取文件失败')); };
+      r.readAsDataURL(file);
+    });
+  }
+  function openImgDb(){
+    return new Promise(function(res,rej){
+      if(!window.indexedDB){ rej(new Error('no idb')); return; }
+      var req;
+      try{ req=indexedDB.open('sp_form_img'); }catch(e){ rej(e); return; }
+      req.onupgradeneeded=function(){ var d=req.result; if(!d.objectStoreNames.contains('f')) d.createObjectStore('f'); };
+      req.onsuccess=function(){
+        var d=req.result;
+        if(!d.objectStoreNames.contains('f')){
+          var v=d.version+1; d.close();
+          try{
+            var r2=indexedDB.open('sp_form_img',v);
+            r2.onupgradeneeded=function(){ var d2=r2.result; if(!d2.objectStoreNames.contains('f')) d2.createObjectStore('f'); };
+            r2.onsuccess=function(){ res(r2.result); };
+            r2.onerror=function(){ rej(r2.error); };
+            r2.onblocked=function(){ rej(new Error('blocked')); };
+          }catch(e){ rej(e); }
+          return;
+        }
+        res(d);
+      };
+      req.onerror=function(){ rej(req.error); };
+      req.onblocked=function(){ rej(new Error('blocked')); };
+    });
+  }
+  function idbKeys(n){ var a=[]; for(var i=0;i<n;i++){ a.push(location.pathname+'::图片#'+i); } return a; }
+  function imgFlag(){ try{ var r=localStorage.getItem(IMG_FLAG); if(!r) return null; var f=JSON.parse(r); if(!f||!f.n||(Date.now()-f.ts)>48*3600*1000) return null; return f; }catch(e){ return null; } }
+  function setImgFlag(n){ try{ localStorage.setItem(IMG_FLAG,JSON.stringify({n:n,ts:Date.now()})); }catch(e){} }
+  function clearImgFlag(){ try{ localStorage.removeItem(IMG_FLAG); }catch(e){} }
+  function idbDelete(n){
+    return openImgDb().then(function(d){
+      return new Promise(function(res){
+        if(!n){ res(); return; }
+        try{ var tx=d.transaction('f','readwrite'), st=tx.objectStore('f'), ks=idbKeys(n);
+          for(var i=0;i<ks.length;i++) st.delete(ks[i]);
+          tx.oncomplete=function(){ res(); }; tx.onerror=function(){ res(); }; tx.onabort=function(){ res(); };
+        }catch(e){ res(); }
+      });
+    }).catch(function(){});
+  }
+  function idbPut(blobs){
+    return openImgDb().then(function(d){
+      return new Promise(function(res,rej){
+        try{ var tx=d.transaction('f','readwrite'), st=tx.objectStore('f');
+          for(var i=0;i<blobs.length;i++) st.put(blobs[i],location.pathname+'::图片#'+i);
+          tx.oncomplete=function(){ res(); }; tx.onerror=function(){ rej(tx.error); }; tx.onabort=function(){ rej(tx.error); };
+        }catch(e){ rej(e); }
+      });
+    });
+  }
+  function idbGet(n){
+    return openImgDb().then(function(d){
+      return new Promise(function(res){
+        var out=[], ks=idbKeys(n);
+        try{ var tx=d.transaction('f','readonly'), st=tx.objectStore('f');
+          for(var i=0;i<ks.length;i++){ (function(i){ var rq=st.get(ks[i]); rq.onsuccess=function(){ out[i]=rq.result; }; rq.onerror=function(){ out[i]=null; }; })(i); }
+          tx.oncomplete=function(){ res(out); }; tx.onerror=function(){ res(out); }; tx.onabort=function(){ res(out); };
+        }catch(e){ res(out); }
+      });
+    }).catch(function(){ return []; });
+  }
+  function renderPreview(files){
+    var box=$('#filePreview'); box.innerHTML='';
+    (files||[]).forEach(function(f,i){
+      var it=document.createElement('div'); it.className='preview-item';
+      var im=document.createElement('img'); im.alt=f.name;
+      try{ im.src=URL.createObjectURL(f); }catch(e){}
+      var cp=document.createElement('span'); cp.textContent=f.name;
+      var rm=document.createElement('button'); rm.type='button'; rm.className='preview-rm'; rm.textContent='×'; rm.title='移除';
+      rm.addEventListener('click',function(){ removeOne(i); });
+      it.appendChild(im); it.appendChild(cp); it.appendChild(rm); box.appendChild(it);
+    });
+  }
+  function removeOne(idx){
+    var f=imgFlag(), input=$('#f-attachment');
+    var next=[]; for(var i=0;i<imgBlobs.length;i++){ if(i!==idx) next.push(imgBlobs[i]); }
+    idbDelete(f?f.n:imgBlobs.length).catch(function(){});
+    imgBlobs=next; clearImgFlag();
+    if(imgBlobs.length){ idbPut(imgBlobs).then(function(){ setImgFlag(imgBlobs.length); }).catch(function(){}); }
+    var dt=null;
+    try{ dt=new DataTransfer(); for(var j=0;j<imgBlobs.length;j++) dt.items.add(imgBlobs[j]); input.files=dt.files; }catch(e){ input.value=''; }
+    renderPreview(imgBlobs);
+  }
+  function onFilesChange(){
+    var input=$('#f-attachment'); var files=[];
+    for(var i=0;i<input.files.length;i++){ if(IMG_TYPES.indexOf(input.files[i].type)>=0 && input.files[i].size<=10*1024*1024) files.push(input.files[i]); }
+    var flag=imgFlag();
+    idbDelete(flag?flag.n:imgBlobs.length).catch(function(){});
+    imgBlobs=files; renderPreview(files);
+    if(files.length){ idbPut(files).then(function(){ setImgFlag(files.length); }).catch(function(){}); }
+    else clearImgFlag();
+  }
+  function restoreImgs(){
+    var f=imgFlag();
+    if(!f){ renderPreview([]); return; }
+    idbGet(f.n).then(function(blobs){
+      var good=[]; for(var i=0;i<blobs.length;i++){ if(blobs[i]&&blobs[i].size) good.push(blobs[i]); }
+      imgBlobs=good; renderPreview(good);
+    }).catch(function(){});
+  }
+  function uploadOne(file){
+    if(file.size>10*1024*1024) return Promise.reject(new Error('图片不能超过 10MB'));
+    if(IMG_TYPES.indexOf(file.type)<0) return Promise.reject(new Error('不支持的图片格式'));
+    return fileToBase64(file).then(function(b64){ return db.uploadImage({data:b64,contentType:file.type,fileName:file.name}); })
+      .then(function(r){ if(!r||!r.url) throw new Error('上传失败：未返回 url'); return {title:file.name,imageUrl:r.url}; });
+  }
+
+  /* ---------- 初始化：同时拉两张表的 schema ---------- */
+  function init(){
+    var aReq = db.getSchema({ databaseId: ASSET_DB }).then(function(schema){
+      (schema.properties||[]).forEach(function(f){
+        if ((f.type==='select'||f.type==='multi_select') && f.config && f.config.options) A_OPTS[f.name]=f.config.options;
+      });
+    }).catch(function(err){ console.error('[ideas] 资产 schema 失败:',err); throw err; });
+    var pReq = db.getSchema({ databaseId: PRODUCT_DB }).then(function(schema){
+      (schema.properties||[]).forEach(function(f){
+        if ((f.type==='select'||f.type==='multi_select') && f.config && f.config.options) P_OPTS[f.name]=f.config.options;
+      });
+    }).catch(function(err){ console.error('[ideas] 产物 schema 失败:',err); throw err; });
+    Promise.all([aReq,pReq]).then(function(){
+      buildSelects();
+      fillAssetDraft(); fillProductDraft();
+      bindForm(); bindProductForm(); bindFilters(); bindToolbar(); bindTabs(); bindBackup();
+      $('#f-attachment').addEventListener('change',onFilesChange);
+      restoreImgs();
+      loadAssets(); loadProducts();
+      if (typeof db.onUpdated === 'function') {
+        var timer=null;
+        db.onUpdated(function(payload){
+          var ids=(payload&&payload.databaseIds)||[];
+          if(timer) clearTimeout(timer);
+          timer=setTimeout(function(){
+            if(ids.indexOf(ASSET_DB)>=0) loadAssets();
+            if(ids.indexOf(PRODUCT_DB)>=0) loadProducts();
+          },300);
+        });
+      }
+    }).catch(function(err){ console.error('[ideas] schema 加载失败:',err); var l=document.getElementById('loading'); l.textContent='加载失败，请刷新重试。'; l.className='state-msg show'; });
+  }
+
+  function fillOptions(select, opts, field, withEmpty){
+    select.innerHTML='';
+    if (withEmpty){ var o=document.createElement('option'); o.value=''; o.textContent=withEmpty; select.appendChild(o); }
+    (opts[field]||[]).forEach(function(op){
+      var e=document.createElement('option'); e.value=op.id; e.textContent=op.text; select.appendChild(e);
+    });
+  }
+  function buildChecks(box, opts, field, name){
+    box.innerHTML='';
+    (opts[field]||[]).forEach(function(op){
+      var lab=document.createElement('label'); var cb=document.createElement('input');
+      cb.type='checkbox'; cb.name=name; cb.value=op.id;
+      lab.appendChild(cb); lab.appendChild(document.createTextNode(op.text)); box.appendChild(lab);
+    });
+  }
+  function buildSelects(){
+    fillOptions($('#f-layer'),A_OPTS,'层级','请选择');
+    fillOptions($('#f-kind'),A_OPTS,'类型','请选择');
+    fillOptions($('#fLayerFilter'),A_OPTS,'层级','全部层级');
+    fillOptions($('#fPhase'),A_OPTS,'状态','全部状态');
+    fillOptions($('#fKind'),A_OPTS,'类型','全部类型');
+    fillOptions($('#fDomain'),A_OPTS,'领域','全部领域');
+    buildChecks($('#domainChecks'),A_OPTS,'领域','domain');
+    buildChecks($('#topicChecks'),A_OPTS,'AI主题标签','tag');
+    fillOptions($('#p-type'),P_OPTS,'产物类型','请选择');
+    buildChecks($('#pTopicChecks'),P_OPTS,'主题标签','ptag');
+    fillOptions($('#pTypeFilter'),P_OPTS,'产物类型','全部类型');
+    fillOptions($('#pStatusFilter'),P_OPTS,'状态','全部状态');
+    var today=new Date(); var y=today.getFullYear(), m=('0'+(today.getMonth()+1)).slice(-2), d=('0'+today.getDate()).slice(-2);
+    var ds=y+'-'+m+'-'+d;
+    $('#f-collected').value=ds;
+  }
+
+  /* ---------- 草稿缓存（DSDK008） ---------- */
+  function cacheAssetDraft(){
+    try{
+      var data={
+        title:$('#f-title').value, layer:$('#f-layer').value, kind:$('#f-kind').value,
+        excerpt:$('#f-excerpt').value, source:$('#f-source').value, links:$('#f-links').value,
+        score:$('#f-score').value, collected:$('#f-collected').value,
+        domain:Array.prototype.map.call(document.querySelectorAll('[name="domain"]:checked'),function(e){return e.value;}),
+        tag:Array.prototype.map.call(document.querySelectorAll('[name="tag"]:checked'),function(e){return e.value;})
+      };
+      localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+    }catch(e){}
+  }
+  var aCacheTimer=null;
+  function scheduleAssetCache(){ if(aCacheTimer) clearTimeout(aCacheTimer); aCacheTimer=setTimeout(cacheAssetDraft,300); }
+  function fillAssetDraft(){
+    try{
+      var raw=localStorage.getItem(CACHE_KEY); if(!raw) return; var d=JSON.parse(raw);
+      $('#f-title').value=d.title||''; $('#f-layer').value=d.layer||''; $('#f-kind').value=d.kind||'';
+      $('#f-excerpt').value=d.excerpt||''; $('#f-source').value=d.source||''; $('#f-links').value=d.links||'';
+      $('#f-score').value=d.score||'';
+      if(d.collected) $('#f-collected').value=d.collected;
+      ['domain','tag'].forEach(function(name){
+        var checked=d[name]||[];
+        Array.prototype.forEach.call(document.querySelectorAll('[name="'+name+'"]'),function(cb){ if(checked.indexOf(cb.value)>=0) cb.checked=true; });
+      });
+    }catch(e){}
+  }
+  function cacheProductDraft(){
+    try{
+      var data={
+        ptitle:$('#p-title').value, ptype:$('#p-type').value, pgen:$('#p-gen').value,
+        pparent:$('#p-parent').value, psource:$('#p-source').value, pbody:$('#p-body').value,
+        ptag:Array.prototype.map.call(document.querySelectorAll('[name="ptag"]:checked'),function(e){return e.value;})
+      };
+      localStorage.setItem(P_CACHE_KEY, JSON.stringify(data));
+    }catch(e){}
+  }
+  var pCacheTimer=null;
+  function scheduleProductCache(){ if(pCacheTimer) clearTimeout(pCacheTimer); pCacheTimer=setTimeout(cacheProductDraft,300); }
+  function fillProductDraft(){
+    try{
+      var raw=localStorage.getItem(P_CACHE_KEY); if(!raw) return; var d=JSON.parse(raw);
+      $('#p-title').value=d.ptitle||''; $('#p-type').value=d.ptype||''; $('#p-gen').value=d.pgen||'';
+      $('#p-parent').value=d.pparent||''; $('#p-source').value=d.psource||''; $('#p-body').value=d.pbody||'';
+      var checked=d.ptag||[];
+      Array.prototype.forEach.call(document.querySelectorAll('[name="ptag"]'),function(cb){ if(checked.indexOf(cb.value)>=0) cb.checked=true; });
+    }catch(e){}
+  }
+
+  /* ---------- 采集表单提交 ---------- */
+  function bindForm(){
+    var form=$('#captureForm');
+    Array.prototype.forEach.call(form.querySelectorAll('input,select,textarea'),function(el){ el.addEventListener('input',scheduleAssetCache); el.addEventListener('change',scheduleAssetCache); });
+    form.addEventListener('submit',function(e){
+      e.preventDefault();
+      var btn=$('#submitBtn'); btn.disabled=true; var old=btn.textContent; btn.textContent='提交中…';
+      var properties={};
+      properties['标题']={text:$('#f-title').value.trim()};
+      if($('#f-layer').value) properties['层级']={select:$('#f-layer').value};
+      if($('#f-kind').value) properties['类型']={select:$('#f-kind').value};
+      var domains=Array.prototype.map.call(document.querySelectorAll('[name="domain"]:checked'),function(el){return el.value;});
+      if(domains.length) properties['领域']={multi_select:domains};
+      var tags=Array.prototype.map.call(document.querySelectorAll('[name="tag"]:checked'),function(el){return el.value;});
+      if(tags.length) properties['AI主题标签']={multi_select:tags};
+      if($('#f-excerpt').value.trim()) properties['原文摘录']={text:$('#f-excerpt').value.trim()};
+      if($('#f-source').value.trim()) properties['来源']={text:$('#f-source').value.trim()};
+      if($('#f-links').value.trim()) properties['关联资产']={text:$('#f-links').value.trim()};
+      if($('#f-score').value) properties['价值评分']={number:parseInt($('#f-score').value,10)};
+      if($('#f-collected').value) properties['采集日期']={date:new Date($('#f-collected').value+'T00:00:00Z').toISOString()};
+      if(!properties['状态']) properties['状态']={select:(A_OPTS['状态']&&A_OPTS['状态'][0]&&A_OPTS['状态'][0].id)||''};
+      var files=imgBlobs.slice(0);
+      var chain=Promise.resolve();
+      if(files.length){ chain=Promise.all(Array.prototype.map.call(files,uploadOne)).then(function(images){
+        if(images.length) properties['图片附件']={image:{images:images}};
+      }); }
+      chain.then(function(){ return db.addRecord({ databaseId: ASSET_DB, properties: properties }); })
+      .then(function(){
+        try{ localStorage.removeItem(CACHE_KEY); }catch(e){}
+        var n=imgFlag(); idbDelete(n?n:imgBlobs.length).catch(function(){}); clearImgFlag(); imgBlobs=[]; renderPreview([]);
+        $('#f-attachment').value='';
+        form.reset(); buildSelects(); notice('已存入资产库'+(files.length?'（含 '+files.length+' 张图片）':''),'ok'); toast('采集成功'); loadAssets();
+      }).catch(function(err){ console.error('[ideas] 提交失败:',err); notice('提交失败，请重试','err'); })
+      .then(function(){ btn.disabled=false; btn.textContent=old; });
+    });
+  }
+
+  /* ---------- 产物登记 ---------- */
+  function bindProductForm(){
+    var form=$('#productForm');
+    Array.prototype.forEach.call(form.querySelectorAll('input,select,textarea'),function(el){ el.addEventListener('input',scheduleProductCache); el.addEventListener('change',scheduleProductCache); });
+    form.addEventListener('submit',function(e){
+      e.preventDefault();
+      var btn=$('#pSubmitBtn'); btn.disabled=true; var old=btn.textContent; btn.textContent='登记中…';
+      var properties={};
+      properties['标题']={text:$('#p-title').value.trim()};
+      if($('#p-type').value) properties['产物类型']={select:$('#p-type').value};
+      if($('#p-gen').value) properties['代际']={number:parseInt($('#p-gen').value,10)};
+      if($('#p-parent').value.trim()) properties['父产物ID']={text:$('#p-parent').value.trim()};
+      if($('#p-source').value.trim()) properties['来源资产ID']={text:$('#p-source').value.trim()};
+      if($('#p-body').value.trim()) properties['正文']={text:$('#p-body').value.trim()};
+      var tags=Array.prototype.map.call(document.querySelectorAll('[name="ptag"]:checked'),function(el){return el.value;});
+      if(tags.length) properties['主题标签']={multi_select:tags};
+      if(!properties['状态']) properties['状态']={select:(P_OPTS['状态']&&P_OPTS['状态'][0]&&P_OPTS['状态'][0].id)||''};
+      var today=new Date(); properties['创建日期']={date:today.toISOString()};
+      db.addRecord({ databaseId: PRODUCT_DB, properties: properties })
+      .then(function(){
+        try{ localStorage.removeItem(P_CACHE_KEY); }catch(e){}
+        form.reset(); buildSelects(); notice('产物已登记，可在下方打星评分','ok'); toast('登记成功'); loadProducts();
+      }).catch(function(err){ console.error('[ideas] 产物登记失败:',err); notice('登记失败，请重试','err'); })
+      .then(function(){ btn.disabled=false; btn.textContent=old; });
+    });
+  }
+
+  function bindBackup(){
+    $('#btnExport').addEventListener('click',function(){
+      db.exportAll().then(function(all){
+        var payload={ app:'思想资产递归演化工作台', version:1, exportedAt:new Date().toISOString(), tables:all };
+        var blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
+        var url=URL.createObjectURL(blob);
+        var a=document.createElement('a'); a.href=url;
+        a.download='思想资产备份-'+new Date().toISOString().slice(0,10)+'.json';
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        setTimeout(function(){ URL.revokeObjectURL(url); },1000);
+        toast('备份已导出');
+      }).catch(function(err){ console.error('[backup] 导出失败:',err); notice('导出失败','err'); });
+    });
+    $('#btnImport').addEventListener('click',function(){ $('#importFile').click(); });
+    $('#importFile').addEventListener('change',function(){
+      var f=this.files&&this.files[0]; if(!f) return;
+      var reader=new FileReader();
+      reader.onload=function(){
+        var data;
+        try{ data=JSON.parse(String(reader.result)); }catch(e){ notice('备份文件不是合法 JSON','err'); return; }
+        var tables=data&&data.tables;
+        if(!tables||typeof tables!=='object'){ notice('备份文件缺少 tables 字段','err'); return; }
+        var merge=data.merge===true;
+        var apply;
+        if(merge){
+          apply=db.exportAll().then(function(cur){
+            Object.keys(tables).forEach(function(k){
+              if(Object.prototype.toString.call(tables[k])!=='[object Array]') return;
+              var existing=Object.prototype.toString.call(cur[k])==='[object Array]'?cur[k]:[];
+              var seen={}; existing.forEach(function(r){ if(r&&r._id) seen[r._id]=1; });
+              tables[k].forEach(function(r){ if(r&&r._id&&!seen[r._id]) existing.push(r); });
+              cur[k]=existing;
+            });
+            return db.importAll(cur);
+          });
+        } else {
+          if(!confirm('导入会覆盖当前全部数据（资产+产物），确定继续？')) return;
+          apply=db.importAll(tables);
+        }
+        apply.then(function(){ toast('导入成功'); loadAssets(); loadProducts(); })
+          .catch(function(err){ console.error('[backup] 导入失败:',err); notice('导入失败','err'); });
+      };
+      reader.onerror=function(){ notice('读取备份文件失败','err'); };
+      reader.readAsText(f);
+      this.value='';
+    });
+  }
+
+  function bindTabs(){
+    Array.prototype.forEach.call(document.querySelectorAll('.tab'),function(tab){
+      tab.addEventListener('click',function(){
+        Array.prototype.forEach.call(document.querySelectorAll('.tab'),function(t){ t.className='tab'; });
+        tab.className='tab active';
+        var v=tab.getAttribute('data-view');
+        $('#viewAssets').style.display = v==='assets' ? '' : 'none';
+        $('#viewProducts').style.display = v==='products' ? '' : 'none';
+      });
+    });
+  }
+
+  /* ---------- 工具栏：三种指令 ---------- */
+  function bindToolbar(){
+    $('#btnBatchProcess').addEventListener('click',function(){
+      var pending=filterAssets(ALL_ASSETS).filter(function(r){ return optText(A_OPTS,'状态',r['状态'])==='待加工'; });
+      if(!pending.length){ toast('当前筛选下没有待加工资产'); return; }
+      var s='请把以下 '+pending.length+' 条资产分别加工成结构化文档。每条输出：核心观点、展开论证、可延伸的问题、建议的主题标签（证明边界/跨领域类比/概念推广/反例质疑/方法迁移/待深挖）、以及建议关联的其他资产。保持术语准确、客观叙述，直接给可入库正文。\n\n';
+      pending.forEach(function(r,i){ s+='【'+(i+1)+'】'+(r['标题']||'无标题')+'\n层级：'+optText(A_OPTS,'层级',r['层级'])+'\n类型：'+optText(A_OPTS,'类型',r['类型'])+'\n领域：'+asArray(r['领域']).map(function(v){return optText(A_OPTS,'领域',v);}).join('、')+'\n来源：'+(r['来源']||'无')+'\n原文：'+(r['原文摘录']||'')+'\n\n'; });
+      copyText(s).then(function(){ toast('已复制 '+pending.length+' 条加工指令'); }).catch(function(){ toast('复制失败'); });
+    });
+    $('#btnBatchIntegrate').addEventListener('click',function(){
+      if(!selectedForIntegrate.length){ toast('请先点资产卡片上的「加入整合」'); return; }
+      var rows=ALL_ASSETS.filter(function(r){ return selectedForIntegrate.indexOf(r._id)>=0; });
+      var s='请把以下 '+rows.length+' 条资产按共同主题聚类，整合成一篇有新结构的文章：给出标题、摘要、分节正文，以及由此引出的 3 个新问题。不要简单拼接，要有新的综合与判断；output 末尾给出建议的产物类型与主题标签。\n\n';
+      rows.forEach(function(r,i){ s+='【'+(i+1)+'】'+(r['标题']||'无标题')+'\n层级：'+optText(A_OPTS,'层级',r['层级'])+'\n领域：'+asArray(r['领域']).map(function(v){return optText(A_OPTS,'领域',v);}).join('、')+'\n加工稿：'+(r['AI加工稿']||r['原文摘录']||'')+'\n\n'; });
+      copyText(s).then(function(){ toast('已复制整合指令（'+rows.length+' 条）'); }).catch(function(){ toast('复制失败'); });
+    });
+    $('#btnBatchIterate').addEventListener('click',function(){
+      var高分=ALL_PRODUCTS.filter(function(r){ var sc=Number(r['质量评分']||0); return sc>=4 || optText(P_OPTS,'状态',r['状态'])==='可迭代'; });
+      if(!高分.length){ toast('还没有 4 星以上或标记为「可迭代」的产物'); return; }
+      var s='以下是评分较高的产物。请以它们为基础，各自迭代出下一代新解：指出上一代未展开或可推进之处，给出结构更完整、判断更明确的新版本，并说明继承了什么、推进了什么。\n\n';
+      高分.forEach(function(r,i){ s+='【'+(i+1)+'】'+(r['标题']||'无标题')+'（第 '+(r['代际']||1)+' 代，评分 '+(r['质量评分']||'未评')+'）\n'+lineageText(r)+'\n正文：'+(r['正文']||'')+'\n评分备注：'+(r['评分备注']||'无')+'\n\n'; });
+      copyText(s).then(function(){ toast('已复制 '+高分.length+' 条迭代指令'); }).catch(function(){ toast('复制失败'); });
+    });
+  }
+
+  /* ---------- 数据加载：两表各自完整分页 ---------- */
+  function loadAssets(startCursor, acc, guard){
+    acc=acc||[]; guard=guard||0;
+    if(guard>100){ ALL_ASSETS=acc; renderAssets(); return; }
+    db.query({ databaseId: ASSET_DB, sorts:[{property:'采集日期',direction:'descending'}], pageSize:200, startCursor:startCursor })
+      .then(function(result){
+        acc=acc.concat(result.results||[]);
+        var next=result.nextCursor;
+        if(result.hasMore && next && next!==startCursor && (result.results||[]).length){ loadAssets(next,acc,guard+1); }
+        else { ALL_ASSETS=acc; renderAssets(); }
+      }).catch(function(err){ console.error('[ideas] 资产加载失败:',err); var l=document.getElementById('loading'); l.textContent='数据加载失败，请刷新重试。'; l.className='state-msg show'; });
+  }
+  function loadProducts(startCursor, acc, guard){
+    acc=acc||[]; guard=guard||0;
+    if(guard>100){ ALL_PRODUCTS=acc; renderProducts(); return; }
+    db.query({ databaseId: PRODUCT_DB, sorts:[{property:'创建日期',direction:'descending'}], pageSize:200, startCursor:startCursor })
+      .then(function(result){
+        acc=acc.concat(result.results||[]);
+        var next=result.nextCursor;
+        if(result.hasMore && next && next!==startCursor && (result.results||[]).length){ loadProducts(next,acc,guard+1); }
+        else { ALL_PRODUCTS=acc; renderProducts(); }
+      }).catch(function(err){ console.error('[ideas] 产物加载失败:',err); var l=document.getElementById('pLoading'); l.textContent='数据加载失败，请刷新重试。'; l.className='state-msg show'; });
+  }
+
+  function bindFilters(){
+    ['#q','#fLayerFilter','#fPhase','#fKind','#fDomain'].forEach(function(s){ $(s).addEventListener('input',renderAssets); $(s).addEventListener('change',renderAssets); });
+    $('#btnReset').addEventListener('click',function(){ $('#q').value=''; $('#fLayerFilter').value=''; $('#fPhase').value=''; $('#fKind').value=''; $('#fDomain').value=''; renderAssets(); });
+    ['#pq','#pTypeFilter','#pStatusFilter','#pGenFilter'].forEach(function(s){ $(s).addEventListener('input',renderProducts); $(s).addEventListener('change',renderProducts); });
+    $('#pReset').addEventListener('click',function(){ $('#pq').value=''; $('#pTypeFilter').value=''; $('#pStatusFilter').value=''; $('#pGenFilter').value=''; renderProducts(); });
+  }
+  function filterAssets(rows){
+    var q=($('#q').value||'').trim().toLowerCase(), lv=$('#fLayerFilter').value, ph=$('#fPhase').value, kd=$('#fKind').value, dm=$('#fDomain').value;
+    return rows.filter(function(r){
+      if(lv && optText(A_OPTS,'层级',r['层级'])!==optText(A_OPTS,'层级',lv)) return false;
+      if(ph && optText(A_OPTS,'状态',r['状态'])!==optText(A_OPTS,'状态',ph)) return false;
+      if(kd && optText(A_OPTS,'类型',r['类型'])!==optText(A_OPTS,'类型',kd)) return false;
+      if(dm && asArray(r['领域']).map(function(v){return optText(A_OPTS,'领域',v);}).indexOf(optText(A_OPTS,'领域',dm))<0) return false;
+      if(q){ var hay=((r['标题']||'')+' '+(r['原文摘录']||'')+' '+(r['AI加工稿']||'')).toLowerCase(); if(hay.indexOf(q)<0) return false; }
+      return true;
+    });
+  }
+  function filterProducts(rows){
+    var q=($('#pq').value||'').trim().toLowerCase(), tp=$('#pTypeFilter').value, st=$('#pStatusFilter').value, gn=$('#pGenFilter').value;
+    return rows.filter(function(r){
+      if(tp && optText(P_OPTS,'产物类型',r['产物类型'])!==optText(P_OPTS,'产物类型',tp)) return false;
+      if(st && optText(P_OPTS,'状态',r['状态'])!==optText(P_OPTS,'状态',st)) return false;
+      if(gn && String(r['代际']||'1')!==gn) return false;
+      if(q){ var hay=((r['标题']||'')+' '+(r['正文']||'')+' '+(r['评分备注']||'')).toLowerCase(); if(hay.indexOf(q)<0) return false; }
+      return true;
+    });
+  }
+
+  /* ---------- 渲染资产 ---------- */
+  function renderAssets(){
+    $('#loading').className='state-msg';
+    var total=ALL_ASSETS.length, matter=0, mind=0, pending=0;
+    ALL_ASSETS.forEach(function(r){ var lv=optText(A_OPTS,'层级',r['层级']); if(lv==='物质层') matter++; else if(lv==='意识层') mind++; if(optText(A_OPTS,'状态',r['状态'])==='待加工') pending++; });
+    txt($('#statTotal'),total); txt($('#statMatter'),matter); txt($('#statMind'),mind); txt($('#statPending'),pending);
+    txt($('#tabAssetCount'),'· '+total);
+    var rows=filterAssets(ALL_ASSETS);
+    var box=$('#cards'); box.innerHTML='';
+    $('#empty').className = total===0 ? 'state-msg show' : 'state-msg';
+    $('#noMatch').className = (total>0 && rows.length===0) ? 'state-msg show' : 'state-msg';
+    rows.forEach(function(r){
+      var card=$('#cardTpl').content.firstElementChild.cloneNode(true);
+      var title=card.querySelector('.asset-title'); txt(title,r['标题']||'无标题'); mark(title,ASSET_DB);
+      var kind=card.querySelector('.asset-kind'); txt(kind,optText(A_OPTS,'类型',r['类型'])); mark(kind,ASSET_DB);
+      var phase=card.querySelector('.asset-phase'); txt(phase,optText(A_OPTS,'状态',r['状态'])); mark(phase,ASSET_DB);
+      var lvEl=card.querySelector('.asset-layer'); var lv=optText(A_OPTS,'层级',r['层级']);
+      txt(lvEl,lv||'未分层'); lvEl.className='badge asset-layer '+(lv==='物质层'?'layer-m':(lv==='意识层'?'layer-c':'')); mark(lvEl,ASSET_DB);
+      var dom=card.querySelector('.asset-domain'); dom.innerHTML='';
+      asArray(r['领域']).forEach(function(v){ var tag=document.createElement('span'); tag.className='tag'; txt(tag,optText(A_OPTS,'领域',v)); mark(tag,ASSET_DB); dom.appendChild(tag); });
+      var tops=card.querySelector('.asset-topics'); tops.innerHTML='';
+      asArray(r['AI主题标签']).forEach(function(v){ var tag=document.createElement('span'); tag.className='tag topic'; txt(tag,optText(A_OPTS,'AI主题标签',v)); mark(tag,ASSET_DB); tops.appendChild(tag); });
+      var ex=card.querySelector('.asset-excerpt'); txt(ex,r['原文摘录']||'（无原文摘录）'); mark(ex,ASSET_DB);
+      var imgBox=card.querySelector('.asset-images'); imgBox.innerHTML='';
+      asArray(r['图片附件']).forEach(function(im){
+        var src=im&&im.imageUrl; if(!src) return;
+        var a=document.createElement('a'); a.href=src; a.target='_blank'; a.rel='noopener';
+        var img=document.createElement('img'); img.setAttribute('src',src); img.alt=im.title||'图片附件'; img.loading='lazy';
+        mark(img,ASSET_DB); a.appendChild(img); imgBox.appendChild(a);
+      });
+      var ai=card.querySelector('.asset-ai'); var ait=r['AI加工稿']||''; txt(ai,ait||'尚未加工 — 点「复制加工指令」送到 AI'); if(!ait) ai.className='card-ai asset-ai empty'; mark(ai,ASSET_DB);
+      var links=card.querySelector('.asset-links'); txt(links, r['关联资产']?('关联：'+r['关联资产']):''); mark(links,ASSET_DB);
+      txt(card.querySelector('.asset-source'),r['来源']||''); mark(card.querySelector('.asset-source'),ASSET_DB);
+      txt(card.querySelector('.asset-score'),r['价值评分']?('价值 '+r['价值评分']):''); mark(card.querySelector('.asset-score'),ASSET_DB);
+      txt(card.querySelector('.asset-date'),r['采集日期']?String(r['采集日期']).slice(0,10):''); mark(card.querySelector('.asset-date'),ASSET_DB);
+      var sel=card.querySelector('.phase-select'); fillOptions(sel,A_OPTS,'状态',''); sel.value=r['状态']||'';
+      var rid=r._id;
+      sel.addEventListener('change',function(){
+        sel.disabled=true;
+        db.updateRecord({ databaseId: ASSET_DB, recordId:rid, properties:{ '状态':{select:sel.value} } })
+          .then(function(){ toast('状态已更新'); loadAssets(); }).catch(function(err){ console.error('[ideas] 状态更新失败:',err); notice('状态更新失败','err'); })
+          .then(function(){ sel.disabled=false; });
+      });
+      card.querySelector('.btn-copy').addEventListener('click',function(){
+        var imgsrc=asArray(r['图片附件']).map(function(im){ return im&&im.imageUrl; }).filter(Boolean);
+        var s='请把这条资产加工成结构化文档。输出：核心观点、展开论证、可延伸的问题、建议的主题标签（证明边界/跨领域类比/概念推广/反例质疑/方法迁移/待深挖）、以及建议关联的其他资产。保持术语准确、客观叙述，直接给可入库正文。\n\n标题：'+(r['标题']||'无标题')+'\n层级：'+lv+'\n类型：'+optText(A_OPTS,'类型',r['类型'])+'\n领域：'+asArray(r['领域']).map(function(v){return optText(A_OPTS,'领域',v);}).join('、')+'\n来源：'+(r['来源']||'无')+'\n关联：'+(r['关联资产']||'无')+'\n原文：'+(r['原文摘录']||'')+'\n图片地址：'+(imgsrc.length?imgsrc.join('、'):'无')+'\n';
+        copyText(s).then(function(){ toast('加工指令已复制'); }).catch(function(){ toast('复制失败'); });
+      });
+      var ib=card.querySelector('.btn-integrate');
+      var isSel=selectedForIntegrate.indexOf(rid)>=0;
+      ib.textContent=isSel?'✓ 已加入整合':'加入整合';
+      ib.className=isSel?'btn sm btn-integrate teal':'btn sm btn-integrate';
+      ib.addEventListener('click',function(){
+        var idx=selectedForIntegrate.indexOf(rid);
+        if(idx>=0) selectedForIntegrate.splice(idx,1); else selectedForIntegrate.push(rid);
+        renderAssets();
+      });
+      box.appendChild(card);
+    });
+  }
+
+  /* ---------- 渲染产物 ---------- */
+  function lineageText(r){
+    var chain=[], cur=r, seen={}, guard=0;
+    while(cur && !seen[cur._id] && guard<30){
+      seen[cur._id]=1; chain.unshift(cur); guard++;
+      var pid=cur['父产物ID']; if(!pid) break;
+      cur=byId(ALL_PRODUCTS,pid);
+    }
+    if(!chain.length) return '';
+    return chain.map(function(p,i){ return '第'+(p['代际']||(i+1))+'代「'+(p['标题']||'无题')+'」'; }).join(' → ');
+  }
+  function renderProducts(){
+    $('#pLoading').className='state-msg';
+    var total=ALL_PRODUCTS.length, maxGen=0, scoreSum=0, scoreN=0, iterable=0;
+    ALL_PRODUCTS.forEach(function(r){
+      var g=Number(r['代际']||0); if(g>maxGen) maxGen=g;
+      var sc=r['质量评分']; if(sc!==null && sc!==undefined && sc!==''){ scoreSum+=Number(sc); scoreN++; }
+      if(Number(sc||0)>=4 || optText(P_OPTS,'状态',r['状态'])==='可迭代') iterable++;
+    });
+    txt($('#statProdTotal'),total); txt($('#statMaxGen'),total?maxGen:'–');
+    txt($('#statAvgScore'),scoreN?(scoreSum/scoreN).toFixed(1):'–'); txt($('#statIterable'),iterable);
+    txt($('#tabProdCount'),'· '+total);
+    var box=$('#pCards'); box.innerHTML='';
+    var rows=filterProducts(ALL_PRODUCTS);
+    $('#pEmpty').className = total===0 ? 'state-msg show' : 'state-msg';
+    $('#pNoMatch').className = (total>0 && rows.length===0) ? 'state-msg show' : 'state-msg';
+    // 代际筛选选项
+    var gs=$('#pGenFilter'), cur=gs.value; gs.innerHTML='<option value="">全部代际</option>';
+    var gset={}; ALL_PRODUCTS.forEach(function(r){ gset[String(r['代际']||'1')]=1; });
+    Object.keys(gset).sort(function(a,b){return Number(a)-Number(b);}).forEach(function(g){ var o=document.createElement('option'); o.value=g; o.textContent='第 '+g+' 代'; gs.appendChild(o); });
+    gs.value=cur;
+    rows.forEach(function(r){
+      var card=$('#pCardTpl').content.firstElementChild.cloneNode(true);
+      var rid=r._id;
+      var title=card.querySelector('.product-title'); txt(title,r['标题']||'无标题'); mark(title,PRODUCT_DB);
+      var tp=card.querySelector('.product-type'); txt(tp,optText(P_OPTS,'产物类型',r['产物类型'])); mark(tp,PRODUCT_DB);
+      var gen=card.querySelector('.product-gen'); txt(gen,'第 '+(r['代际']||1)+' 代'); mark(gen,PRODUCT_DB);
+      var st=card.querySelector('.product-status'); txt(st,optText(P_OPTS,'状态',r['状态'])); mark(st,PRODUCT_DB);
+      var lin=card.querySelector('.product-lineage'); txt(lin,lineageText(r)||'首代产物 — 无父产物'); mark(lin,PRODUCT_DB);
+      var tg=card.querySelector('.product-tags'); tg.innerHTML='';
+      asArray(r['主题标签']).forEach(function(v){ var s=document.createElement('span'); s.className='tag topic'; txt(s,optText(P_OPTS,'主题标签',v)); mark(s,PRODUCT_DB); tg.appendChild(s); });
+      var body=card.querySelector('.product-body'); txt(body,r['正文']||'（无正文）'); mark(body,PRODUCT_DB);
+      var note=card.querySelector('.product-note'); txt(note,r['评分备注']?('备注：'+r['评分备注']):''); mark(note,PRODUCT_DB);
+      var noteInput=card.querySelector('.note-input'); if(r['评分备注']) noteInput.value=r['评分备注'];
+      card.querySelector('.btn-note').addEventListener('click',function(){
+        var val=noteInput.value.trim(); if(!val){ toast('先写点备注'); return; }
+        var b=this; b.disabled=true;
+        db.updateRecord({ databaseId: PRODUCT_DB, recordId:rid, properties:{ '评分备注':{text:val} } })
+          .then(function(){ toast('备注已保存'); loadProducts(); }).catch(function(err){ console.error('[ideas] 备注失败:',err); notice('备注保存失败','err'); })
+          .then(function(){ b.disabled=false; });
+      });
+      txt(card.querySelector('.product-parent'),r['父产物ID']?('父：'+r['父产物ID'].slice(0,8)):'');
+      txt(card.querySelector('.product-source'),r['来源资产ID']?('来源：'+r['来源资产ID'].slice(0,16)):'');
+      txt(card.querySelector('.product-date'),r['创建日期']?String(r['创建日期']).slice(0,10):'');
+      var stars=card.querySelector('.product-stars'); stars.innerHTML='';
+      var curScore=Number(r['质量评分']||0);
+      for(var i=1;i<=5;i++){
+        (function(i){
+          var b=document.createElement('button'); b.type='button'; b.className='star'+(i<=curScore?' on':''); b.textContent='★'; b.title=i+' 星';
+          b.addEventListener('click',function(){
+            var box2=card.querySelector('.product-stars');
+            Array.prototype.forEach.call(box2.querySelectorAll('.star'),function(x,j){ x.className='star'+(j<i?' on':''); });
+            b.disabled=true;
+            db.updateRecord({ databaseId: PRODUCT_DB, recordId:rid, properties:{ '质量评分':{number:i} } })
+              .then(function(){ toast('已评 '+i+' 星'); loadProducts(); }).catch(function(err){ console.error('[ideas] 评分失败:',err); notice('评分失败','err'); })
+              .then(function(){ b.disabled=false; });
+          });
+          stars.appendChild(b);
+        })(i);
+      }
+      var psel=card.querySelector('.p-status-select'); fillOptions(psel,P_OPTS,'状态',''); psel.value=r['状态']||'';
+      psel.addEventListener('change',function(){
+        psel.disabled=true;
+        db.updateRecord({ databaseId: PRODUCT_DB, recordId:rid, properties:{ '状态':{select:psel.value} } })
+          .then(function(){ toast('状态已更新'); loadProducts(); }).catch(function(err){ console.error('[ideas] 状态更新失败:',err); notice('状态更新失败','err'); })
+          .then(function(){ psel.disabled=false; });
+      });
+      card.querySelector('.btn-iterate').addEventListener('click',function(){
+        var srcIds=asArray(r['来源资产ID']).filter(Boolean);
+        var srcTxt=srcIds.map(function(id){ var a=byId(ALL_ASSETS,id); return a?('标题：'+(a['标题']||'')+'\n原文：'+(a['原文摘录']||'')+'\n加工稿：'+(a['AI加工稿']||'')):('资产ID：'+id); }).join('\n\n');
+        var s='请以以下产物为基础，迭代出下一代新解。要求：指出上一代未展开或可推进之处，给出结构更完整、判断更明确的新版本；说明继承了什么、推进了什么；末尾给出建议的产物类型与主题标签。\n\n当前产物：'+(r['标题']||'无标题')+'（第 '+(r['代际']||1)+' 代，评分 '+(r['质量评分']||'未评')+'）\n血缘：'+lineageText(r)+'\n评分备注：'+(r['评分备注']||'无')+'\n正文：'+(r['正文']||'')+'\n\n来源资产：\n'+(srcTxt||'无')+'\n';
+        copyText(s).then(function(){ toast('迭代指令已复制'); }).catch(function(){ toast('复制失败'); });
+      });
+      box.appendChild(card);
+    });
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
